@@ -1,0 +1,16 @@
+# Peel
+
+> Make WhatsApp stickers from any photo or video, free. Peel cuts out the background on your phone, adds text and sound, and builds packs. No account, no ads.
+
+Peel is a free, open-source sticker maker for WhatsApp on Android (iPhone coming soon). It turns photos into cut-out stickers and videos into moving stickers, adds text and sound, and adds named packs to WhatsApp. Everything runs on the phone: no account, no ads, no uploads.
+
+- [Home and download](https://www.peelsticker.fun/): download the Android app (APK).
+- [Privacy policy](https://www.peelsticker.fun/privacy)
+- [Source code](https://github.com/shamsu07/peel): MIT licence.
+
+## Guides
+
+- [How to make your own WhatsApp stickers](https://www.peelsticker.fun/how-to-make-whatsapp-stickers): Turn any photo into a WhatsApp sticker in under a minute. Cut out the background, add text and send it, free and with no account.
+- [How to make animated WhatsApp stickers from a video](https://www.peelsticker.fun/animated-whatsapp-stickers): Turn any video clip into a moving WhatsApp sticker. Trim it, add text and add it to WhatsApp, free and on your phone.
+- [How to make WhatsApp stickers with sound](https://www.peelsticker.fun/whatsapp-stickers-with-sound): Make WhatsApp sound stickers with your voice or any audio clip. How audio stickers work today, how to make one, and what to do if you don’t see the option.
+- [WhatsApp sticker size and format rules](https://www.peelsticker.fun/whatsapp-sticker-size): The exact WhatsApp sticker requirements: 512 × 512 px WebP, 100 KB for still stickers, 500 KB and 10 seconds for animated ones, and 3 to 30 per pack.

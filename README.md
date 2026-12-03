@@ -11,6 +11,12 @@
 </p>
 
 <p align="center">
+  <a href="https://www.peelsticker.fun"><b>peelsticker.fun</b></a> ·
+  <a href="https://www.peelsticker.fun/download/peel.apk">Download for Android</a> ·
+  <a href="https://www.peelsticker.fun/how-to-make-whatsapp-stickers">How to make WhatsApp stickers</a>
+</p>
+
+<p align="center">
   <a href="https://github.com/shamsu07/peel/actions/workflows/ci.yml"><img src="https://github.com/shamsu07/peel/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-3D5AFE" alt="MIT licence"></a>
   <img src="https://img.shields.io/badge/Android%20%7C%20iOS-FF3EA5" alt="Android and iOS">

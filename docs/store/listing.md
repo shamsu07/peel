@@ -5,6 +5,11 @@ name, subtitle, icon and screenshots' headline art: both stores reject
 apps that look like they come from another brand. Mentioning that stickers
 work with WhatsApp in the description is fine.
 
+## Links
+
+- Website, marketing and support URL: https://www.peelsticker.fun
+- Privacy policy: https://www.peelsticker.fun/privacy
+
 ## Name
 
 - App Store name (30): **Peel: Sticker Maker**

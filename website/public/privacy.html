@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Privacy policy · Peel</title>
 <meta name="description" content="How Peel handles your photos, videos and sounds: everything stays on your phone.">
-<link rel="canonical" href="https://peel-website.vercel.app/privacy">
+<link rel="canonical" href="https://www.peelsticker.fun/privacy">
 <!-- shared-head -->
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F1EEE9" media="(prefers-color-scheme: light)">
@@ -255,10 +255,33 @@ html:not([data-platform]) .get>[data-for=android],
 .doc mark{padding:1px 6px;border-radius:6px;background:var(--butter);color:var(--butter-ink);font-weight:700}
 .back{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-weight:700;text-decoration:none;padding:8px 14px 8px 10px;border-radius:999px;background:var(--surface)}
 
+/* Guides: one tap each, in the app's pastels. */
+.guides-sec{padding-top:48px}
+.guides-sec .title{margin-bottom:20px}
+.guides{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));max-width:46rem}
+.guide-link{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:64px;padding:14px 18px 14px 20px;background:var(--fill);color:var(--pair-ink);--r:22px;border-radius:var(--r);border:4px solid var(--edge);box-shadow:var(--shadow);font-weight:800;letter-spacing:-.02em;line-height:1.2;text-decoration:none;transition:transform .15s ease}
+.guide-link:hover{transform:rotate(-1deg) scale(1.01)}
+.guide-link .i{width:22px;height:22px;stroke-width:2.6}
+.doc ol{margin-top:12px;padding-left:1.5em;list-style:decimal;color:var(--muted-strong)}
+.doc ol li{padding-left:.2em}
+.doc ol li+li{margin-top:8px}
+.doc li::marker{font-weight:800;color:var(--ink)}
+.doc a{font-weight:700;color:var(--ink)}
+.doc .updated{margin-top:28px;font-size:.84rem;color:var(--muted)}
+.cta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;margin-block:36px 8px;padding:22px;background:var(--surface);--r:28px;border-radius:var(--r);max-width:40rem}
+.cta-art{width:96px;flex:none;rotate:-6deg}
+.cta>div:last-child{flex:1 1 16rem;min-width:0}
+.cta-title{font-size:1.6rem;font-weight:800;letter-spacing:-.04em;line-height:1.05}
+.cta .get{margin-top:16px}
+.cta .get .meta{text-align:start}
+.cta .get .meta a{font-weight:700;color:var(--ink);text-underline-offset:3px}
+.more{margin-block:28px 18px}
+.more-title{margin-bottom:14px;font-size:1.35rem;font-weight:800;letter-spacing:-.03em}
+
 /* Squircle corners where the browser can draw them (the app uses
    RoundedSuperellipseBorder). A squircle needs a larger radius to look the same. */
 @supports (corner-shape:squircle){
-  .card,.step,.qr-card,.qr,.private,.mock-file,.tag,.qa,.qa summary{corner-shape:squircle;border-radius:calc(var(--r) * 1.7)}
+  .card,.step,.qr-card,.qr,.private,.mock-file,.tag,.qa,.qa summary,.guide-link,.cta{corner-shape:squircle;border-radius:calc(var(--r) * 1.7)}
 }
 
 /* Wider screens */
@@ -309,15 +332,15 @@ html:not([data-platform]) .get>[data-for=android],
 }
 
 @media (forced-colors:active){
-  .card,.step,.qr-card,.private,.btn,.qa{border:2px solid CanvasText}
+  .card,.step,.qr-card,.private,.btn,.qa,.guide-link,.cta{border:2px solid CanvasText}
 }
 </style>
 <!-- /shared-head -->
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="Peel">
 <meta property="og:title" content="Peel privacy policy">
-<meta property="og:url" content="https://peel-website.vercel.app/privacy">
-<meta property="og:image" content="https://peel-website.vercel.app/og.png">
+<meta property="og:url" content="https://www.peelsticker.fun/privacy">
+<meta property="og:image" content="https://www.peelsticker.fun/og.png">
 <meta name="twitter:card" content="summary_large_image">
 </head>
 <body>
@@ -328,7 +351,7 @@ html:not([data-platform]) .get>[data-for=android],
 <main id="main" class="wrap">
   <article class="doc">
     <h1>Peel privacy policy</h1>
-    <p><em>Last updated: 27 November 2026</em></p>
+    <p><em>Last updated: 3 December 2026</em></p>
     <p>Peel turns your photos and videos into stickers. It's built to work without knowing anything about you.</p>
     <h2>What Peel does with your photos, videos and sounds</h2>
     <p>Everything happens on your phone. Peel cuts out, trims and compresses your stickers on the device. The photos, videos and sounds you pick or record are never uploaded to us or anyone else.</p>
@@ -341,6 +364,8 @@ html:not([data-platform]) .get>[data-for=android],
 <li>stickers you add to WhatsApp, which WhatsApp then handles under its own privacy policy;</li>
 <li>files you save to Photos or share to another app.</li>
 </ul>
+    <h2>Update check (Android app from our website only)</h2>
+    <p>If you installed Peel from <a href="https://www.peelsticker.fun">peelsticker.fun</a> rather than an app store, it checks for a newer version at most once a day by downloading one small file from that site. The request carries nothing about you or your stickers. Like any web request, it reaches our host, Vercel, with your IP address, which Vercel may keep briefly in its logs. Peel from Google Play or the App Store never does this: the store updates it.</p>
     <h2>Permissions</h2>
     <ul>
 <li><strong>Photos:</strong> to pick the photo or video you want to turn into a sticker, and to save stickers when you ask.</li>

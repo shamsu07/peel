@@ -25,6 +25,7 @@ fi
 (
   cd "$app"
   flutter build apk --release --target-platform android-arm64 \
+    --dart-define=PEEL_UPDATES=website \
     --obfuscate --split-debug-info=build/symbols/apk
 )
 

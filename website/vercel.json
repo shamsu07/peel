@@ -49,6 +49,17 @@
   "installCommand": "",
   "redirects": [
     {
+      "source": "/:path*",
+      "has": [
+        {
+          "type": "host",
+          "value": "peel-website.vercel.app"
+        }
+      ],
+      "destination": "https://www.peelsticker.fun/:path*",
+      "permanent": true
+    },
+    {
       "source": "/download/peel.apk",
       "destination": "https://github.com/shamsu07/peel/releases/latest/download/peel.apk",
       "permanent": false

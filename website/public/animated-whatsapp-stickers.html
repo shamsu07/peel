@@ -1,0 +1,468 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>How to Make Animated WhatsApp Stickers from a Video · Peel</title>
+<meta name="description" content="Turn any video clip into a moving WhatsApp sticker. Trim it, add text and add it to WhatsApp, free and on your phone.">
+<link rel="canonical" href="https://www.peelsticker.fun/animated-whatsapp-stickers">
+<!-- shared-head -->
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#F1EEE9" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17171C" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/favicon.ico" sizes="32x32">
+<link rel="icon" href="/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/site.webmanifest">
+<link rel="preload" href="/assets/fonts/inter-tight-800.64333127.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/assets/fonts/inter-tight-400.420603f2.woff2" as="font" type="font/woff2" crossorigin>
+<script>
+  // Which download to show: Android gets the APK, iPhone and iPad get
+  // "coming soon", everything else gets a QR code. Runs before first paint.
+  (function () {
+    var n = navigator, ua = n.userAgent, p = 'desktop';
+    // A touch-only screen with a desktop user agent is a phone in "Desktop
+    // site" mode: it must never get the QR code meant for laptops.
+    var touchOnly = n.maxTouchPoints > 0 && matchMedia('(hover: none) and (pointer: coarse)').matches;
+    if ((n.userAgentData && n.userAgentData.platform === 'Android') || /Android/i.test(ua)) p = 'android';
+    else if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && n.maxTouchPoints > 1)) p = 'ios';
+    else if (touchOnly && /Linux/.test(ua)) p = 'android';
+    document.documentElement.dataset.platform = p;
+    // In-app browsers (Instagram, Facebook, TikTok…) often can't save files.
+    if (p === 'android' && /; wv\)|FBAN|FBAV|Instagram|musical_ly|Bytedance|LinkedInApp|Snapchat|Line\//.test(ua)) {
+      document.documentElement.dataset.inapp = '';
+    }
+  })();
+</script>
+<style>
+@font-face{font-family:"Inter Tight";font-style:normal;font-weight:400;font-display:swap;src:url(/assets/fonts/inter-tight-400.420603f2.woff2) format("woff2")}
+@font-face{font-family:"Inter Tight";font-style:normal;font-weight:700;font-display:swap;src:url(/assets/fonts/inter-tight-700.b2c2945d.woff2) format("woff2")}
+@font-face{font-family:"Inter Tight";font-style:normal;font-weight:800;font-display:swap;src:url(/assets/fonts/inter-tight-800.64333127.woff2) format("woff2")}
+@font-face{font-family:"Instrument Serif";font-style:italic;font-weight:400;font-display:swap;src:url(/assets/fonts/instrument-serif-italic.3f2671ee.woff2) format("woff2")}
+@font-face{font-family:"Titan One";font-style:normal;font-weight:400;font-display:swap;src:url(/assets/fonts/titan-one.1d76d0bb.woff2) format("woff2")}
+@font-face{font-family:"Luckiest Guy";font-style:normal;font-weight:400;font-display:swap;src:url(/assets/fonts/luckiest-guy.767c2131.woff2) format("woff2")}
+@font-face{font-family:"Baloo 2";font-style:normal;font-weight:800;font-display:swap;src:url(/assets/fonts/baloo-2-800.e09fe249.woff2) format("woff2")}
+/* Arial, stretched to Inter Tight's metrics, so text barely moves when the font arrives. */
+@font-face{font-family:"Inter Tight Fallback";src:local("Arial"),local("Helvetica"),local("Roboto");size-adjust:98%;ascent-override:98%;descent-override:24%;line-gap-override:0%}
+
+/* Tokens from app/lib/core/design/tokens.dart. tagRed is a shade darker here so 12 px white text passes 4.5:1. */
+:root{
+  color-scheme:light dark;
+  --paper:#F1EEE9;--surface:#FFFFFF;--ink:#111113;--muted:#5F5F68;--muted-strong:#4A4A52;
+  --track:#E6E2DC;--hairline:#D8D3CC;--on-pastel:#111113;--edge:#FFFFFF;
+  --electric:#3D5AFE;--tag-red:#D92B2E;
+  --mint:#CFF5B4;--mint-ink:#1C5B2C;--gum:#FFD0EE;--gum-ink:#A3166F;
+  --butter:#FFE88F;--butter-ink:#6B3A00;--sky:#CFE6FB;--sky-ink:#1E3F7A;
+  --lilac:#DCCBFF;--lilac-ink:#4B2A9B;
+  --sun:#FFD60A;--hot-pink:#FF3DA5;--tangerine:#FF7A00;--lime:#9BE000;
+  --shadow:0 10px 22px rgb(58 42 26 / .10);
+  --gutter:20px;
+  --font:"Inter Tight","Inter Tight Fallback",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root{
+    --paper:#17171C;--surface:#24242B;--ink:#F4F2EE;--muted:#A6A6B0;--muted-strong:#C4C4CC;
+    --track:#30303A;--hairline:#3B3B45;--shadow:0 10px 22px rgb(0 0 0 / .4);
+  }
+}
+
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;min-height:100dvh;background:var(--paper);color:var(--ink);font:400 1.0625rem/1.4 var(--font);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow-x:clip}
+img,svg,picture{display:block;max-width:100%}
+img{height:auto}
+h1,h2,h3,p,ol,ul{margin:0}
+ol,ul{padding:0;list-style:none}
+a{color:inherit}
+:focus-visible{outline:3px solid var(--electric);outline-offset:3px;border-radius:10px}
+.wrap{width:min(100% - 2 * var(--gutter),1120px);margin-inline:auto}
+.skip{position:absolute;left:var(--gutter);top:-100px;z-index:10;padding:10px 16px;border-radius:999px;background:var(--ink);color:var(--surface);font-weight:700;text-decoration:none}
+.skip:focus{top:12px}
+.i{width:1.3em;height:1.3em;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+
+/* Type scale from typography.dart. */
+.display{font-weight:800;font-size:clamp(3.6rem,2.4rem + 5vw,7rem);line-height:.88;letter-spacing:-.055em}
+.title{font-weight:800;font-size:clamp(2.1rem,1.6rem + 2vw,3rem);line-height:1;letter-spacing:-.05em;text-wrap:balance}
+.lede{color:var(--muted);max-width:21em;text-wrap:pretty}
+.meta{font-size:.84rem;line-height:1.35;color:var(--muted)}
+
+/* Header */
+.top{display:flex;align-items:center;justify-content:space-between;padding-block:max(10px,env(safe-area-inset-top)) 4px}
+.brand{display:block;margin-left:-6px;border-radius:14px}
+.brand img{width:112px;view-transition-name:wordmark}
+.tag{display:inline-block;padding:4px 9px;background:var(--tag-red);color:#fff;font-size:.75rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;line-height:1.2;--r:8px;border-radius:var(--r);border:3px solid var(--edge);box-shadow:var(--shadow);rotate:7deg}
+
+/* Hero */
+.hero{display:grid;grid-template-areas:"copy" "get";position:relative;padding-block:14px 40px}
+.hero-copy{grid-area:copy;position:relative;z-index:1}
+.hero-copy h1>span{display:block}
+.hero-copy .lede{margin-top:18px;font-size:1.0625rem;font-weight:400;line-height:1.4;letter-spacing:0}
+.hero-art{grid-area:copy;justify-self:end;align-self:start;position:relative;width:min(56%,260px);aspect-ratio:1.1;margin:-12px -10px 0 0;pointer-events:none}
+.hero-art picture{position:absolute;width:var(--w);top:var(--t);left:var(--l,auto);right:var(--rt,auto);rotate:var(--rot)}
+.hero-art img{width:100%}
+.hero-art .a1{--w:66%;--t:-4%;--rt:-4%;--rot:-8deg}
+.hero-art .a2{--w:50%;--t:50%;--l:0%;--rot:-6deg}
+.hero-art .a3{--w:44%;--t:54%;--rt:-2%;--rot:8deg}
+.hero-art .a4,.hero-art .a5{display:none}
+
+/* Download */
+.get{grid-area:get;margin-top:26px}
+.get>[data-for]{display:none}
+html:not([data-platform]) .get>[data-for=android],
+[data-platform=android] [data-for=android],
+[data-platform=ios] [data-for=ios],
+[data-platform=desktop] [data-for=desktop]{display:block}
+.btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:58px;padding:0 26px;border-radius:999px;font:700 1.0625rem/1.1 var(--font);text-decoration:none;text-align:center}
+.btn-primary{background:var(--ink);color:var(--surface);transition:transform .15s ease,background-color .15s ease}
+.btn-primary:hover{background:color-mix(in oklab,var(--ink) 86%,var(--paper))}
+.btn-primary:active{transform:scale(.98)}
+.btn-primary .i{width:22px;height:22px;stroke-width:2.6}
+.btn-soon{position:relative;background:var(--track);color:var(--muted-strong)}
+.btn-soon .tag{position:absolute;top:-12px;right:22px;background:var(--butter);color:var(--butter-ink)}
+.get .meta{margin-top:10px;text-align:center}
+.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* After the tap: the button steps back, a short note says what's happening,
+   and the steps light up in order. The page can't see the download, so it
+   says what to expect instead of faking progress. */
+.dl{display:grid;scroll-margin-top:16px}
+.dl>*{grid-area:1/1}
+.dl .meta{grid-row:2}
+.started{grid-row:1;display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 18px 8px 10px;border-radius:999px;background:var(--mint);color:var(--mint-ink);visibility:hidden;opacity:0;scale:.96}
+.started .tick{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:50%;background:#fff}
+.started .tick .i{width:22px;height:22px;stroke-width:3}
+.started p{display:flex;flex-direction:column;font-size:.82rem;line-height:1.3}
+.started strong{font-size:1rem;font-weight:800;letter-spacing:-.01em}
+.is-started .started{visibility:visible;opacity:1;scale:1}
+.is-started .dl>.btn{visibility:hidden;opacity:0;scale:.96}
+.again-link{display:none;grid-row:3;justify-self:center;margin-top:2px;padding:8px 12px;font-size:.84rem;font-weight:700;color:var(--ink);text-underline-offset:3px}
+.is-started .again-link{display:block}
+.is-started .dl .meta{display:none}
+.inapp-note{display:none}
+[data-inapp] .inapp-note{display:block}
+[data-inapp] .dl{display:none}
+.inapp-note .meta a{font-weight:700;color:var(--ink);text-underline-offset:3px}
+.step.is-now{box-shadow:0 0 0 3px var(--ink),var(--shadow)}
+.step.is-now::after{content:"Now";position:absolute;top:-12px;right:-6px;padding:2px 8px;border-radius:999px;background:var(--ink);color:var(--surface);font-size:.68rem;font-weight:800;letter-spacing:.04em;rotate:6deg}
+
+/* Thumb-reach download bar, once the main button has scrolled away. */
+.dock{position:fixed;inset:auto 0 0;z-index:5;display:none;padding:12px var(--gutter) max(12px,env(safe-area-inset-bottom));background:linear-gradient(to top,var(--paper) 55%,transparent);translate:0 110%;transition:translate .3s cubic-bezier(.2,.9,.3,1),visibility 0s .3s;visibility:hidden}
+[data-platform=android]:not([data-inapp]) .dock{display:block}
+.dock.is-on{translate:0 0;visibility:visible;transition:translate .3s cubic-bezier(.2,.9,.3,1)}
+.dock .btn{max-width:470px;margin-inline:auto;box-shadow:0 10px 24px rgb(17 17 19 / .22)}
+
+/* Install steps: three small die-cut tiles with a hint of the real screen. */
+.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:20px;counter-reset:step}
+.step{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 6px 10px;background:var(--fill);color:var(--pair-ink);--r:22px;border-radius:var(--r);border:4px solid var(--edge);box-shadow:var(--shadow);rotate:var(--tilt);counter-increment:step;text-align:center}
+.step::before{content:counter(step);position:absolute;top:-11px;left:-9px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--on-pastel);color:#fff;border:3px solid var(--edge);font-size:.8rem;font-weight:800;rotate:-6deg}
+.step-label{font-size:.82rem;font-weight:700;line-height:1.2;color:var(--pair-ink);text-wrap:balance}
+.mock{display:grid;place-items:center;height:40px;width:100%}
+.mock-file{display:flex;align-items:center;gap:7px;max-width:100%;padding:6px 8px 6px 9px;background:#2B2B31;color:#fff;--r:8px;border-radius:var(--r);font-size:.66rem;font-weight:600;white-space:nowrap}
+.mock-file b{color:#A8C7FA;font-weight:800}
+.mock-toggle{position:relative;width:46px;height:26px;border-radius:999px;background:var(--butter-ink)}
+.mock-toggle::after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff}
+.mock-install{padding:6px 14px;border-radius:999px;background:var(--on-pastel);color:#fff;font-size:.72rem;font-weight:700}
+.fine{margin-top:18px;font-size:.8rem;line-height:1.35;color:var(--muted);text-align:center;text-wrap:balance}
+
+/* Desktop: scan to open on a phone. */
+.qr-card{display:flex;align-items:center;gap:22px;padding:18px;background:var(--surface);--r:28px;border-radius:var(--r);max-width:470px}
+.qr{flex:none;width:148px;aspect-ratio:1;padding:8px;background:#fff;color:#111113;--r:18px;border-radius:var(--r);border:4px solid #fff;box-shadow:var(--shadow);rotate:-1.5deg}
+.qr svg{width:100%;height:100%}
+.qr-title{font-size:1.4rem;font-weight:800;letter-spacing:-.04em;line-height:1.05}
+.qr-card .meta{margin-top:6px;text-align:start}
+.qr-card a{display:inline-block;margin-top:12px;font-size:.9rem;font-weight:700;text-underline-offset:3px}
+.no-qr .qr{display:none}
+
+/* Features: pastel die-cut cards, as on the app's home screen. */
+.features{padding-block:24px 36px}
+.features .title{margin-bottom:26px}
+.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 14px}
+.card{display:flex;flex-direction:column;gap:4px;min-height:168px;padding:15px;background:var(--fill);color:var(--pair-ink);--r:28px;border-radius:var(--r);border:5px solid var(--edge);box-shadow:var(--shadow);rotate:var(--tilt,0deg)}
+.card h3{margin-top:auto;padding-top:14px;font-size:1.6rem;font-weight:800;line-height:1;letter-spacing:-.04em}
+.card p{font-size:.875rem;line-height:1.3}
+.disc{display:grid;place-items:center;width:50px;height:50px;border-radius:50%;background:#fff;color:var(--pair-ink)}
+.disc .i{width:26px;height:26px}
+.disc b{font-size:1.15rem;font-weight:800;letter-spacing:-.04em}
+.mint{--fill:var(--mint);--pair-ink:var(--mint-ink)}
+.gum{--fill:var(--gum);--pair-ink:var(--gum-ink)}
+.butter{--fill:var(--butter);--pair-ink:var(--butter-ink)}
+.sky{--fill:var(--sky);--pair-ink:var(--sky-ink)}
+.lilac{--fill:var(--lilac);--pair-ink:var(--lilac-ink)}
+.plain{--fill:#fff;--pair-ink:var(--on-pastel)}
+.plain .disc{background:#F1EEE9}
+.cards li:nth-child(4n+1){--tilt:-1.5deg}
+.cards li:nth-child(4n+2){--tilt:1.5deg}
+.cards li:nth-child(4n+3){--tilt:1deg}
+.cards li:nth-child(4n+4){--tilt:-1deg}
+.fonts{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin-top:4px;line-height:1}
+.fonts span{-webkit-text-stroke:.2em #fff;paint-order:stroke fill;font-size:1.35rem}
+.f-bubble{font-family:"Titan One",var(--font);color:var(--hot-pink)}
+.f-comic{font-family:"Luckiest Guy",var(--font);color:var(--electric);font-size:1.25rem!important}
+.f-round{font-family:"Baloo 2",var(--font);font-weight:800;color:var(--tangerine)}
+.f-classy{font-family:"Instrument Serif",serif;font-style:italic;color:var(--sky-ink)}
+
+/* A loose pile of stickers made in Peel. */
+.wall{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0;padding-block:12px 40px}
+.wall li{rotate:var(--tilt)}
+.wall li{margin:-8px -6px}
+.wall img{width:auto;height:var(--h,94px)}
+.wall li:nth-child(odd){--tilt:-6deg}
+.wall li:nth-child(even){--tilt:5deg}
+.wall li:nth-child(3n){--tilt:-2deg;--h:106px}
+
+/* Privacy */
+.private{display:flex;gap:16px;align-items:flex-start;padding:22px;background:var(--surface);--r:28px;border-radius:var(--r)}
+.private .disc{background:var(--ink);color:var(--surface);flex:none}
+.private h2{font-size:1.6rem;font-weight:800;letter-spacing:-.04em;line-height:1.05}
+.private p{margin-top:6px;color:var(--muted);text-wrap:pretty}
+.private .links{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:14px}
+.private a{font-weight:700;font-size:.95rem;text-underline-offset:3px}
+.btn-quiet{display:inline-flex;min-height:46px;padding:0 18px;gap:8px;background:var(--paper);color:var(--ink);font-size:.95rem;transition:background-color .15s ease}
+.btn-quiet:hover{background:var(--track)}
+.i.gh{fill:currentColor;stroke:none;width:20px;height:20px}
+
+/* FAQ: flat, quiet, one tap to open. */
+.faq{padding-top:48px}
+.faq .title{margin-bottom:20px}
+.faq-list{display:grid;gap:10px;max-width:46rem}
+.qa{background:var(--surface);--r:22px;border-radius:var(--r)}
+.qa summary{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:58px;padding:14px 20px;font-weight:700;letter-spacing:-.01em;cursor:pointer;list-style:none;border-radius:var(--r)}
+.qa summary::-webkit-details-marker{display:none}
+.qa summary::after{content:"";flex:none;width:10px;height:10px;margin-right:4px;border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;rotate:45deg;translate:0 -3px;transition:rotate .2s ease,translate .2s ease}
+.qa[open] summary::after{rotate:225deg;translate:0 3px}
+.qa-a{padding:0 20px 18px;color:var(--muted);text-wrap:pretty}
+.qa-a a{color:var(--ink);font-weight:700;text-underline-offset:3px}
+
+.again{padding-top:28px}
+
+/* Footer */
+.foot{display:flex;flex-direction:column;gap:6px;padding-block:36px max(28px,env(safe-area-inset-bottom));font-size:.8rem;line-height:1.35;color:var(--muted)}
+.foot nav{display:flex;flex-wrap:wrap;gap:4px 18px;margin-bottom:6px}
+.foot .gh-link{display:inline-flex;align-items:center;gap:6px}
+.foot .i.gh{width:16px;height:16px}
+.foot a{font-weight:700;color:var(--muted-strong);text-underline-offset:3px;padding-block:4px}
+
+/* Privacy page */
+.doc{max-width:40rem;padding-block:20px 8px}
+.doc h1{font-size:clamp(2.4rem,1.8rem + 3vw,3.4rem);font-weight:800;line-height:1;letter-spacing:-.05em;text-wrap:balance}
+.doc h2{margin-top:34px;font-size:1.35rem;font-weight:800;letter-spacing:-.03em;line-height:1.15}
+.doc p,.doc ul{margin-top:12px;color:var(--muted-strong);text-wrap:pretty}
+.doc ul{padding-left:1.2em;list-style:disc}
+.doc li+li{margin-top:6px}
+.doc strong{color:var(--ink)}
+.doc em{font-style:normal;font-size:.9rem;color:var(--muted)}
+.doc a{overflow-wrap:anywhere;text-underline-offset:3px}
+.doc mark{padding:1px 6px;border-radius:6px;background:var(--butter);color:var(--butter-ink);font-weight:700}
+.back{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-weight:700;text-decoration:none;padding:8px 14px 8px 10px;border-radius:999px;background:var(--surface)}
+
+/* Guides: one tap each, in the app's pastels. */
+.guides-sec{padding-top:48px}
+.guides-sec .title{margin-bottom:20px}
+.guides{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));max-width:46rem}
+.guide-link{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:64px;padding:14px 18px 14px 20px;background:var(--fill);color:var(--pair-ink);--r:22px;border-radius:var(--r);border:4px solid var(--edge);box-shadow:var(--shadow);font-weight:800;letter-spacing:-.02em;line-height:1.2;text-decoration:none;transition:transform .15s ease}
+.guide-link:hover{transform:rotate(-1deg) scale(1.01)}
+.guide-link .i{width:22px;height:22px;stroke-width:2.6}
+.doc ol{margin-top:12px;padding-left:1.5em;list-style:decimal;color:var(--muted-strong)}
+.doc ol li{padding-left:.2em}
+.doc ol li+li{margin-top:8px}
+.doc li::marker{font-weight:800;color:var(--ink)}
+.doc a{font-weight:700;color:var(--ink)}
+.doc .updated{margin-top:28px;font-size:.84rem;color:var(--muted)}
+.cta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;margin-block:36px 8px;padding:22px;background:var(--surface);--r:28px;border-radius:var(--r);max-width:40rem}
+.cta-art{width:96px;flex:none;rotate:-6deg}
+.cta>div:last-child{flex:1 1 16rem;min-width:0}
+.cta-title{font-size:1.6rem;font-weight:800;letter-spacing:-.04em;line-height:1.05}
+.cta .get{margin-top:16px}
+.cta .get .meta{text-align:start}
+.cta .get .meta a{font-weight:700;color:var(--ink);text-underline-offset:3px}
+.more{margin-block:28px 18px}
+.more-title{margin-bottom:14px;font-size:1.35rem;font-weight:800;letter-spacing:-.03em}
+
+/* Squircle corners where the browser can draw them (the app uses
+   RoundedSuperellipseBorder). A squircle needs a larger radius to look the same. */
+@supports (corner-shape:squircle){
+  .card,.step,.qr-card,.qr,.private,.mock-file,.tag,.qa,.qa summary,.guide-link,.cta{corner-shape:squircle;border-radius:calc(var(--r) * 1.7)}
+}
+
+/* Wider screens */
+@media (min-width:600px){
+  .cards{grid-template-columns:repeat(3,1fr);gap:22px 20px}
+  .steps{max-width:470px}
+  .get [data-for=android] .btn,.get [data-for=ios] .btn{max-width:470px}
+  .get .meta,.status,.fine{max-width:470px}
+}
+@media (min-width:960px){
+  :root{--gutter:40px}
+  .top{padding-top:24px}
+  .brand img{width:132px}
+  .hero{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);grid-template-areas:"copy art" "get art";column-gap:40px;padding-block:40px 80px;align-items:start}
+  .hero-art{grid-area:art;justify-self:center;align-self:center;width:100%;max-width:520px;aspect-ratio:1;margin:0}
+  .hero-art .a1{--w:56%;--t:-2%;--l:0%;--rt:auto;--rot:-8deg}
+  .hero-art .a4{display:block;--w:54%;--t:18%;--rt:-4%;--rot:7deg}
+  .hero-art .a2{--w:42%;--t:52%;--l:-2%;--rot:-6deg}
+  .hero-art .a5{display:block;--w:38%;--t:44%;--l:32%;--rot:4deg}
+  .hero-art .a3{--w:38%;--t:62%;--rt:2%;--rot:9deg}
+  .hero-copy .lede{font-size:1.25rem}
+  .get{margin-top:34px}
+  .features{padding-block:40px 56px}
+  .card{min-height:200px;padding:20px}
+  .wall{width:min(100% - 2 * var(--gutter),1240px)}
+  .wall li{margin:-14px -10px}
+  .wall img{height:var(--h,160px)}
+  .wall li:nth-child(3n){--h:180px}
+  .private{align-items:center;padding:30px 34px}
+}
+
+/* Motion: only when it's welcome, and every element ends where it would sit without it. */
+@media (prefers-reduced-motion:no-preference){
+  @view-transition{navigation:auto}
+  .started,.dl>.btn{transition:opacity .22s ease,scale .22s ease,visibility 0s .22s}
+  .is-started .started{transition:opacity .22s ease .08s,scale .3s cubic-bezier(.2,1.5,.4,1) .08s,visibility 0s}
+  .is-started .tick{animation:pop .45s cubic-bezier(.2,1.6,.4,1) .1s backwards}
+  @keyframes pop{from{scale:0}}
+  .is-started .step{animation:lift .5s cubic-bezier(.2,1.4,.4,1) calc(.25s + var(--i) * .12s) backwards}
+  @keyframes lift{from{translate:0 10px;scale:.94}}
+  .hero-art picture{animation:stick .55s cubic-bezier(.2,1.5,.4,1) backwards;animation-delay:var(--d,0s)}
+  .hero-art .a1{--d:.05s}.hero-art .a4{--d:.12s}.hero-art .a2{--d:.2s}.hero-art .a5{--d:.26s}.hero-art .a3{--d:.32s}
+  @keyframes stick{from{scale:.55;translate:0 18px}}
+  @supports (animation-timeline:view()){
+    .wall li{animation:peel-in linear both;animation-timeline:view();animation-range:entry 0% cover 40%}
+    @keyframes peel-in{from{scale:.8;translate:0 30px;rotate:calc(var(--tilt) * -2)}}
+  }
+}
+
+@media (forced-colors:active){
+  .card,.step,.qr-card,.private,.btn,.qa,.guide-link,.cta{border:2px solid CanvasText}
+}
+</style>
+<!-- /shared-head -->
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Peel">
+<meta property="og:locale" content="en_US">
+<meta property="og:title" content="How to make animated WhatsApp stickers from a video">
+<meta property="og:description" content="Turn any video clip into a moving WhatsApp sticker. Trim it, add text and add it to WhatsApp, free and on your phone.">
+<meta property="og:url" content="https://www.peelsticker.fun/animated-whatsapp-stickers">
+<meta property="og:image" content="https://www.peelsticker.fun/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The Peel wordmark surrounded by stickers made with Peel">
+<meta property="article:modified_time" content="2026-12-03">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">
+{
+ "@context": "https://schema.org",
+ "@graph": [
+  {
+   "@type": "Article",
+   "@id": "https://www.peelsticker.fun/animated-whatsapp-stickers#article",
+   "headline": "How to make animated WhatsApp stickers from a video",
+   "description": "Turn any video clip into a moving WhatsApp sticker. Trim it, add text and add it to WhatsApp, free and on your phone.",
+   "url": "https://www.peelsticker.fun/animated-whatsapp-stickers",
+   "mainEntityOfPage": "https://www.peelsticker.fun/animated-whatsapp-stickers",
+   "image": "https://www.peelsticker.fun/og.png",
+   "datePublished": "2026-12-03",
+   "dateModified": "2026-12-03",
+   "inLanguage": "en",
+   "author": {
+    "@type": "Organization",
+    "@id": "https://www.peelsticker.fun/#org",
+    "name": "Peel",
+    "url": "https://www.peelsticker.fun/"
+   },
+   "publisher": {
+    "@type": "Organization",
+    "@id": "https://www.peelsticker.fun/#org",
+    "name": "Peel",
+    "logo": {
+     "@type": "ImageObject",
+     "url": "https://www.peelsticker.fun/icon-512.png"
+    }
+   },
+   "about": {
+    "@id": "https://www.peelsticker.fun/#app"
+   },
+   "isPartOf": {
+    "@id": "https://www.peelsticker.fun/#website"
+   }
+  },
+  {
+   "@type": "BreadcrumbList",
+   "itemListElement": [
+    {
+     "@type": "ListItem",
+     "position": 1,
+     "name": "Peel",
+     "item": "https://www.peelsticker.fun/"
+    },
+    {
+     "@type": "ListItem",
+     "position": 2,
+     "name": "How to make animated WhatsApp stickers from a video",
+     "item": "https://www.peelsticker.fun/animated-whatsapp-stickers"
+    }
+   ]
+  }
+ ]
+}
+</script>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<header class="wrap top">
+  <a class="brand" href="/"><img src="/assets/img/wordmark.44e5ac0d.svg" width="112" height="62" alt="Peel, home"></a>
+  <span class="tag">Free</span>
+</header>
+<main id="main" class="wrap">
+  <article class="doc">
+    <h1>How to make animated WhatsApp stickers from a video</h1>
+    <p>A laugh, a wave or a dramatic eye-roll says more when it moves. Here’s how to turn any video on your phone into an animated WhatsApp sticker with <a href="/">Peel</a>, for free.</p>
+    <h2>Make the sticker</h2>
+    <ol>
+<li>Open Peel and tap <strong>Video</strong>. Pick a clip from your phone.</li>
+<li>Trim it to the moment you want. Moving stickers can be up to 10 seconds, but 2 to 4 seconds loops best.</li>
+<li>Add text if you like, then tap <strong>Save sticker</strong>.</li>
+<li>Put it in a pack and tap <strong>Add to WhatsApp</strong>.</li>
+</ol>
+    <h2>Why shorter looks better</h2>
+    <p>WhatsApp caps every moving sticker at 500 KB. To fit, Peel balances the length, the frame rate and the quality for you. The shorter the clip, the more of that budget goes into each frame, so a 3-second sticker looks sharper than a 10-second one. Pick a long clip and Peel offers to make it 4 seconds and sharper.</p>
+    <h2>Good to know</h2>
+    <ul>
+<li><strong>Still and moving stickers live in separate packs.</strong> That’s WhatsApp’s rule, so keep a pack of each.</li>
+<li><strong>The first frame matters.</strong> WhatsApp stops the animation on the first frame after it has looped a few times, so start the trim on a frame that works as a still.</li>
+<li><strong>Everything stays on your phone.</strong> Peel trims and compresses the video on the device. Nothing is uploaded.</li>
+</ul>
+    <h2>Add sound too</h2>
+    <p>WhatsApp now has stickers that play a sound when someone taps them. Peel can give your moving sticker your voice or any audio file. See <a href="/whatsapp-stickers-with-sound">how to make WhatsApp stickers with sound</a>.</p>
+    <p class="updated">Updated <time datetime="2026-12-03">3 December 2026</time></p>
+  </article>
+  <aside class="cta" aria-labelledby="cta-title">
+    <div class="cta-art" aria-hidden="true"><picture><source type="image/avif" srcset="/assets/img/home_badge-200.3897972c.avif 200w, /assets/img/home_badge-400.eecdef01.avif 400w" sizes="(min-width: 960px) 300px, 160px"><img src="/assets/img/home_badge-200.33d56d82.webp" srcset="/assets/img/home_badge-200.33d56d82.webp 200w, /assets/img/home_badge-400.86dbf57b.webp 400w" sizes="(min-width: 960px) 300px, 160px" width="200" height="200" alt="" loading="lazy" decoding="async"></picture></div>
+    <div>
+      <h2 id="cta-title" class="cta-title">Make your first sticker.</h2>
+      <p class="meta">Free. No account, no ads, nothing uploaded.</p>
+      <div class="get">
+        <div data-for="android">
+          <a class="btn btn-primary" href="/download/peel.apk" download="peel.apk"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download for Android</a>
+          <p class="meta">Free · v1.0.0 · 20.6 MB · Android 7+ · <a href="/#get">How to install</a></p>
+        </div>
+        <div data-for="ios"><p class="btn btn-soon">App Store<span class="tag">Soon</span></p></div>
+        <div data-for="desktop"><a class="btn btn-primary" href="/#get">Get Peel on your phone<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></div>
+      </div>
+    </div>
+  </aside>
+  <section class="more" aria-labelledby="more-title">
+    <h2 id="more-title" class="more-title">More guides</h2>
+<ul class="guides">
+  <li><a class="guide-link mint" href="/how-to-make-whatsapp-stickers"><span>Make stickers from your photos</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
+  <li><a class="guide-link butter" href="/whatsapp-stickers-with-sound"><span>Make stickers with sound</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
+  <li><a class="guide-link sky" href="/whatsapp-sticker-size"><span>WhatsApp sticker size and rules</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
+</ul>
+  </section>
+</main>
+<footer class="wrap foot">
+  <nav aria-label="Footer"><a href="/">Home</a><a href="/#get">Download</a><a href="/privacy">Privacy</a><a href="https://github.com/shamsu07/peel">GitHub</a></nav>
+  <p>Peel isn’t made by or affiliated with WhatsApp or&nbsp;Meta.</p>
+  <p>© 2026 Peel</p>
+</footer>
+</body>
+</html>

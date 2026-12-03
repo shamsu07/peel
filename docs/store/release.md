@@ -25,10 +25,13 @@ downloads its cut-out model; the players keep the screen awake).
 ## 1. Things only you can do
 
 - **Accounts.** Apple Developer Program and a Google Play developer account.
-- **A web page for the privacy policy** (both stores require a link).
-  Host `privacy-policy.md` anywhere public, e.g. GitHub Pages, Notion or
-  Carrd, after filling in your contact email.
-- **A support link** (App Store requires one): a web page or a `mailto:`.
+- **A web page for the privacy policy** (both stores require a link):
+  https://www.peelsticker.fun/privacy. It's built from `privacy-policy.md`;
+  set `supportEmail` in `website/site.config.json` to fill the contact line.
+- **A support link** (App Store requires one): https://www.peelsticker.fun,
+  or a `mailto:` once you have a support address.
+- **Marketing URL** (optional, App Store) and **website** (Play):
+  https://www.peelsticker.fun.
 - **Screenshots.** iPhone 6.9" (1320 × 2868 or 1290 × 2796), at least 3.
   Android phone, at least 2. Play also needs a 512 × 512 icon and a
   1024 × 500 feature graphic.

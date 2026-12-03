@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Peel: Free Sticker Maker for WhatsApp, Photo &amp; Video</title>
-<meta name="description" content="Make WhatsApp stickers from any photo or video, free. Peel cuts out the background on your phone and adds text and sound. No account, no ads.">
+<title>Peel: Free WhatsApp Sticker Maker for Photos, Videos &amp; Sound</title>
+<meta name="description" content="Make WhatsApp stickers from any photo or video, free. Peel cuts out the background on your phone, adds text and sound, and builds packs. No account, no ads.">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="application-name" content="Peel">
-<link rel="canonical" href="https://peel-website.vercel.app/">
+<link rel="canonical" href="https://www.peelsticker.fun/">
 <!-- shared-head -->
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#F1EEE9" media="(prefers-color-scheme: light)">
@@ -257,10 +257,33 @@ html:not([data-platform]) .get>[data-for=android],
 .doc mark{padding:1px 6px;border-radius:6px;background:var(--butter);color:var(--butter-ink);font-weight:700}
 .back{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-weight:700;text-decoration:none;padding:8px 14px 8px 10px;border-radius:999px;background:var(--surface)}
 
+/* Guides: one tap each, in the app's pastels. */
+.guides-sec{padding-top:48px}
+.guides-sec .title{margin-bottom:20px}
+.guides{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));max-width:46rem}
+.guide-link{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:64px;padding:14px 18px 14px 20px;background:var(--fill);color:var(--pair-ink);--r:22px;border-radius:var(--r);border:4px solid var(--edge);box-shadow:var(--shadow);font-weight:800;letter-spacing:-.02em;line-height:1.2;text-decoration:none;transition:transform .15s ease}
+.guide-link:hover{transform:rotate(-1deg) scale(1.01)}
+.guide-link .i{width:22px;height:22px;stroke-width:2.6}
+.doc ol{margin-top:12px;padding-left:1.5em;list-style:decimal;color:var(--muted-strong)}
+.doc ol li{padding-left:.2em}
+.doc ol li+li{margin-top:8px}
+.doc li::marker{font-weight:800;color:var(--ink)}
+.doc a{font-weight:700;color:var(--ink)}
+.doc .updated{margin-top:28px;font-size:.84rem;color:var(--muted)}
+.cta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;margin-block:36px 8px;padding:22px;background:var(--surface);--r:28px;border-radius:var(--r);max-width:40rem}
+.cta-art{width:96px;flex:none;rotate:-6deg}
+.cta>div:last-child{flex:1 1 16rem;min-width:0}
+.cta-title{font-size:1.6rem;font-weight:800;letter-spacing:-.04em;line-height:1.05}
+.cta .get{margin-top:16px}
+.cta .get .meta{text-align:start}
+.cta .get .meta a{font-weight:700;color:var(--ink);text-underline-offset:3px}
+.more{margin-block:28px 18px}
+.more-title{margin-bottom:14px;font-size:1.35rem;font-weight:800;letter-spacing:-.03em}
+
 /* Squircle corners where the browser can draw them (the app uses
    RoundedSuperellipseBorder). A squircle needs a larger radius to look the same. */
 @supports (corner-shape:squircle){
-  .card,.step,.qr-card,.qr,.private,.mock-file,.tag,.qa,.qa summary{corner-shape:squircle;border-radius:calc(var(--r) * 1.7)}
+  .card,.step,.qr-card,.qr,.private,.mock-file,.tag,.qa,.qa summary,.guide-link,.cta{corner-shape:squircle;border-radius:calc(var(--r) * 1.7)}
 }
 
 /* Wider screens */
@@ -311,25 +334,25 @@ html:not([data-platform]) .get>[data-for=android],
 }
 
 @media (forced-colors:active){
-  .card,.step,.qr-card,.private,.btn,.qa{border:2px solid CanvasText}
+  .card,.step,.qr-card,.private,.btn,.qa,.guide-link,.cta{border:2px solid CanvasText}
 }
 </style>
 <!-- /shared-head -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Peel">
 <meta property="og:locale" content="en_US">
-<meta property="og:title" content="Peel: Free Sticker Maker for WhatsApp">
+<meta property="og:title" content="Peel: Free WhatsApp Sticker Maker">
 <meta property="og:description" content="Turn any photo or video into a WhatsApp sticker, with text and sound. Free, open source, no account, no ads.">
-<meta property="og:url" content="https://peel-website.vercel.app/">
-<meta property="og:image" content="https://peel-website.vercel.app/og.png">
+<meta property="og:url" content="https://www.peelsticker.fun/">
+<meta property="og:image" content="https://www.peelsticker.fun/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta property="og:image:type" content="image/png">
 <meta property="og:image:alt" content="The Peel wordmark surrounded by stickers made with Peel">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Peel: Free Sticker Maker for WhatsApp">
+<meta name="twitter:title" content="Peel: Free WhatsApp Sticker Maker">
 <meta name="twitter:description" content="Turn any photo or video into a WhatsApp sticker, with text and sound. Free and open source.">
-<meta name="twitter:image" content="https://peel-website.vercel.app/og.png">
+<meta name="twitter:image" content="https://www.peelsticker.fun/og.png">
 <meta name="twitter:image:alt" content="The Peel wordmark surrounded by stickers made with Peel">
 <script type="application/ld+json" id="structured-data">
 {
@@ -337,26 +360,48 @@ html:not([data-platform]) .get>[data-for=android],
  "@graph": [
   {
    "@type": "WebSite",
-   "@id": "https://peel-website.vercel.app/#website",
-   "url": "https://peel-website.vercel.app/",
+   "@id": "https://www.peelsticker.fun/#website",
+   "url": "https://www.peelsticker.fun/",
    "name": "Peel",
-   "inLanguage": "en"
+   "alternateName": "Peel Sticker Maker",
+   "inLanguage": "en",
+   "publisher": {
+    "@id": "https://www.peelsticker.fun/#org"
+   }
+  },
+  {
+   "@type": "Organization",
+   "@id": "https://www.peelsticker.fun/#org",
+   "name": "Peel",
+   "url": "https://www.peelsticker.fun/",
+   "logo": {
+    "@type": "ImageObject",
+    "url": "https://www.peelsticker.fun/icon-512.png",
+    "width": 512,
+    "height": 512
+   },
+   "sameAs": [
+    "https://github.com/shamsu07/peel"
+   ]
   },
   {
    "@type": "SoftwareApplication",
-   "@id": "https://peel-website.vercel.app/#app",
+   "@id": "https://www.peelsticker.fun/#app",
    "name": "Peel: Sticker Maker",
    "alternateName": "Peel",
-   "description": "Make WhatsApp stickers from any photo or video, free. Peel cuts out the background on your phone and adds text and sound. No account, no ads.",
-   "url": "https://peel-website.vercel.app/",
-   "image": "https://peel-website.vercel.app/og.png",
+   "description": "Make WhatsApp stickers from any photo or video, free. Peel cuts out the background on your phone, adds text and sound, and builds packs. No account, no ads.",
+   "url": "https://www.peelsticker.fun/",
+   "image": "https://www.peelsticker.fun/og.png",
    "applicationCategory": "MultimediaApplication",
    "applicationSubCategory": "Sticker maker",
    "operatingSystem": "Android 7.0 or later",
    "softwareVersion": "1.0.0",
    "fileSize": "20.6 MB",
-   "downloadUrl": "https://peel-website.vercel.app/download/peel.apk",
+   "downloadUrl": "https://www.peelsticker.fun/download/peel.apk",
    "isAccessibleForFree": true,
+   "publisher": {
+    "@id": "https://www.peelsticker.fun/#org"
+   },
    "offers": {
     "@type": "Offer",
     "price": "0",
@@ -378,19 +423,19 @@ html:not([data-platform]) .get>[data-for=android],
   },
   {
    "@type": "SoftwareSourceCode",
-   "@id": "https://peel-website.vercel.app/#source",
+   "@id": "https://www.peelsticker.fun/#source",
    "name": "Peel",
    "codeRepository": "https://github.com/shamsu07/peel",
    "license": "https://opensource.org/license/mit",
    "programmingLanguage": "Dart",
    "runtimePlatform": "Flutter",
    "targetProduct": {
-    "@id": "https://peel-website.vercel.app/#app"
+    "@id": "https://www.peelsticker.fun/#app"
    }
   },
   {
    "@type": "FAQPage",
-   "@id": "https://peel-website.vercel.app/#faq",
+   "@id": "https://www.peelsticker.fun/#faq",
    "mainEntity": [
     {
      "@type": "Question",
@@ -410,6 +455,30 @@ html:not([data-platform]) .get>[data-for=android],
     },
     {
      "@type": "Question",
+     "name": "How do I make my own WhatsApp stickers?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Open Peel, tap Photo and pick a picture. Peel cuts out the background, you add text if you like, then tap Add to WhatsApp. Step-by-step guide."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Can I make animated stickers?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "Yes. Pick a video, trim it to a few seconds, and Peel turns it into a moving sticker that fits WhatsApp’s 500 KB limit. How it works."
+     }
+    },
+    {
+     "@type": "Question",
+     "name": "Why does WhatsApp need 3 stickers in a pack?",
+     "acceptedAnswer": {
+      "@type": "Answer",
+      "text": "WhatsApp only accepts packs of 3 to 30 stickers. Made just one? Peel adds bonus stickers so you can send it straight away. All of WhatsApp’s sticker rules."
+     }
+    },
+    {
+     "@type": "Question",
      "name": "Does Peel upload my photos?",
      "acceptedAnswer": {
       "@type": "Answer",
@@ -421,7 +490,7 @@ html:not([data-platform]) .get>[data-for=android],
      "name": "Can stickers have sound?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Yes. Record your voice or pick an audio file. Peel saves a short clip, and you finish it in WhatsApp’s own Create sticker."
+      "text": "Yes. Record your voice or pick an audio file. Peel saves a short clip, and you finish it in WhatsApp’s own Create sticker. How sound stickers work."
      }
     },
     {
@@ -449,7 +518,7 @@ html:not([data-platform]) .get>[data-for=android],
 <main id="main">
   <section class="wrap hero" aria-labelledby="hero-title">
     <div class="hero-copy">
-      <h1 id="hero-title"><span class="display">Snap.<br>Peel.<br>Send.</span> <span class="lede">Free sticker maker: turn photos and videos into WhatsApp&nbsp;stickers.</span></h1>
+      <h1 id="hero-title"><span class="display">Snap.<br>Peel.<br>Send.</span> <span class="lede">Free WhatsApp sticker maker: turn your photos and videos into&nbsp;stickers.</span></h1>
     </div>
 
     <div class="hero-art" aria-hidden="true">
@@ -527,12 +596,12 @@ html:not([data-platform]) .get>[data-for=android],
       <li class="card mint">
         <span class="disc" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg></span>
         <h3>Photo</h3>
-        <p>Photo to sticker, cut out on your phone</p>
+        <p>Photo to sticker, background removed on your phone</p>
       </li>
       <li class="card gum">
         <span class="disc" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="m10 9 5 3-5 3z" fill="currentColor"/></svg></span>
         <h3>Video</h3>
-        <p>Video to moving sticker</p>
+        <p>Video to animated sticker</p>
       </li>
       <li class="card butter">
         <span class="disc" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4z" fill="currentColor"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/></svg></span>
@@ -593,18 +662,42 @@ html:not([data-platform]) .get>[data-for=android],
         <div class="qa-a"><p>Yes. Peel is open source, so anyone can read the code <a href="https://github.com/shamsu07/peel">on GitHub</a>. Android warns about every app from outside Google Play, so the warning is normal.</p></div>
       </details>
       <details class="qa">
+        <summary>How do I make my own WhatsApp stickers?</summary>
+        <div class="qa-a"><p>Open Peel, tap Photo and pick a picture. Peel cuts out the background, you add text if you like, then tap Add to WhatsApp. <a href="/how-to-make-whatsapp-stickers">Step-by-step guide</a>.</p></div>
+      </details>
+      <details class="qa">
+        <summary>Can I make animated stickers?</summary>
+        <div class="qa-a"><p>Yes. Pick a video, trim it to a few seconds, and Peel turns it into a moving sticker that fits WhatsApp’s 500 KB limit. <a href="/animated-whatsapp-stickers">How it works</a>.</p></div>
+      </details>
+      <details class="qa">
+        <summary>Why does WhatsApp need 3 stickers in a pack?</summary>
+        <div class="qa-a"><p>WhatsApp only accepts packs of 3 to 30 stickers. Made just one? Peel adds bonus stickers so you can send it straight away. <a href="/whatsapp-sticker-size">All of WhatsApp’s sticker rules</a>.</p></div>
+      </details>
+      <details class="qa">
         <summary>Does Peel upload my photos?</summary>
         <div class="qa-a"><p>No. Cut-outs, trimming and compression happen on your phone. Nothing is uploaded, and there’s no account.</p></div>
       </details>
       <details class="qa">
         <summary>Can stickers have sound?</summary>
-        <div class="qa-a"><p>Yes. Record your voice or pick an audio file. Peel saves a short clip, and you finish it in WhatsApp’s own Create sticker.</p></div>
+        <div class="qa-a"><p>Yes. Record your voice or pick an audio file. Peel saves a short clip, and you finish it in WhatsApp’s own Create sticker. <a href="/whatsapp-stickers-with-sound">How sound stickers work</a>.</p></div>
       </details>
       <details class="qa">
         <summary>Is there an iPhone app?</summary>
         <div class="qa-a"><p>It’s on its way to the App Store.</p></div>
       </details>
     </div>
+  </section>
+
+  <section class="wrap guides-sec" aria-labelledby="guides-title">
+    <h2 id="guides-title" class="title">Sticker guides.</h2>
+<!-- guides -->
+<ul class="guides">
+  <li><a class="guide-link mint" href="/how-to-make-whatsapp-stickers"><span>Make stickers from your photos</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
+  <li><a class="guide-link gum" href="/animated-whatsapp-stickers"><span>Make moving stickers from videos</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
+  <li><a class="guide-link butter" href="/whatsapp-stickers-with-sound"><span>Make stickers with sound</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
+  <li><a class="guide-link sky" href="/whatsapp-sticker-size"><span>WhatsApp sticker size and rules</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
+</ul>
+<!-- /guides -->
   </section>
 
   <div class="wrap again">
@@ -626,7 +719,7 @@ html:not([data-platform]) .get>[data-for=android],
 </main>
 
 <footer class="wrap foot">
-  <nav aria-label="Footer"><a href="#get">Download</a><a href="/privacy">Privacy</a><a class="gh-link" href="https://github.com/shamsu07/peel"><svg class="i gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>GitHub</a></nav>
+  <nav aria-label="Footer"><a href="#get">Download</a><a href="/how-to-make-whatsapp-stickers">How to make stickers</a><a href="/privacy">Privacy</a><a class="gh-link" href="https://github.com/shamsu07/peel"><svg class="i gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>GitHub</a></nav>
   <p>Open source under the <a href="https://github.com/shamsu07/peel/blob/main/LICENSE">MIT licence</a>.</p>
   <p>Peel isn’t made by or affiliated with WhatsApp or&nbsp;Meta.</p>
   <p>© 2026 Peel</p>
