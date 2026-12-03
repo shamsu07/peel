@@ -41,6 +41,9 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
   final _voice = AudioPlayer();
   String? _voicePath;
   bool _wasPlaying = false;
+
+  /// Silences the preview only; the sticker keeps its sound.
+  bool _previewMuted = false;
   final _thumbs = <Uint8List?>[for (var i = 0; i < 10; i++) null];
   int? _lengthBeforeShorten;
 
@@ -151,6 +154,14 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
     }
   }
 
+  /// The clip's own sound plays only in Original; Your sound plays on its
+  /// own player. Muting the preview silences both.
+  void _applyPreviewVolume(VideoSoundMode mode) {
+    final on = !_previewMuted;
+    _player?.setVolume(on && mode == VideoSoundMode.original ? 1 : 0);
+    _voice.setVolume(on ? 1 : 0);
+  }
+
   static final _noPlayer = ValueNotifier(VideoPlayerValue.uninitialized());
 
   @override
@@ -259,6 +270,15 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
                           playing: playing,
                           onPlayPause: () =>
                               playing ? player?.pause() : player?.play(),
+                          muted: _previewMuted,
+                          onMute: d.sound == null
+                              ? null
+                              : () {
+                                  setState(
+                                    () => _previewMuted = !_previewMuted,
+                                  );
+                                  _applyPreviewVolume(d.soundMode);
+                                },
                         );
                       },
                     ),
@@ -375,7 +395,7 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
                         return;
                       }
                       _update((d) => d.copyWith(soundMode: m));
-                      _player?.setVolume(m == VideoSoundMode.original ? 1 : 0);
+                      _applyPreviewVolume(m);
                       _restartVoice();
                     },
                   ),
@@ -420,6 +440,8 @@ class _CropPreview extends StatefulWidget {
     required this.label,
     required this.playing,
     required this.onPlayPause,
+    this.muted = false,
+    this.onMute,
   });
 
   final VideoDraft draft;
@@ -428,6 +450,12 @@ class _CropPreview extends StatefulWidget {
   final String label;
   final bool playing;
   final VoidCallback onPlayPause;
+
+  /// Whether the preview is silenced. The sticker keeps its sound.
+  final bool muted;
+
+  /// Mutes or unmutes the preview. Null hides the button (no sound).
+  final VoidCallback? onMute;
 
   static const side = 264.0;
   static const inner = side - 12;
@@ -448,6 +476,8 @@ class _CropPreviewState extends State<_CropPreview> {
   String get label => widget.label;
   bool get playing => widget.playing;
   VoidCallback get onPlayPause => widget.onPlayPause;
+  bool get muted => widget.muted;
+  VoidCallback? get onMute => widget.onMute;
 
   /// Moves the square by a drag and/or zooms it, keeping it inside the frame.
   void _apply(Offset delta, double? scale) {
@@ -538,6 +568,25 @@ class _CropPreviewState extends State<_CropPreview> {
                   text: label,
                 ),
               ),
+              if (onMute case final onMute?)
+                Positioned(
+                  right: 60,
+                  bottom: 8,
+                  child: IconButton(
+                    tooltip: muted ? 'Unmute preview' : 'Mute preview',
+                    onPressed: onMute,
+                    style: IconButton.styleFrom(
+                      backgroundColor: PeelColors.surface,
+                      fixedSize: const Size.square(44),
+                    ),
+                    icon: Icon(
+                      muted
+                          ? Icons.volume_off_rounded
+                          : Icons.volume_up_rounded,
+                      color: PeelColors.ink,
+                    ),
+                  ),
+                ),
               Positioned(
                 right: 8,
                 bottom: 8,
