@@ -21,6 +21,7 @@ class MainActivity : FlutterActivity() {
 
     /** The Dart call waiting for WhatsApp's answer. One at a time. */
     private var pendingAdd: MethodChannel.Result? = null
+    private var pendingIdentifier: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -114,6 +115,7 @@ class MainActivity : FlutterActivity() {
 
         try {
             pendingAdd = result
+            pendingIdentifier = identifier
             @Suppress("DEPRECATION")
             startActivityForResult(launch, ADD_PACK_REQUEST)
         } catch (e: ActivityNotFoundException) {
@@ -128,15 +130,20 @@ class MainActivity : FlutterActivity() {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != ADD_PACK_REQUEST) return
         val result = pendingAdd ?: return
+        val identifier = pendingIdentifier
         pendingAdd = null
+        pendingIdentifier = null
+        // WhatsApp doesn't always answer RESULT_OK after adding a pack, so
+        // also read its own flags and, last, ask it whether the pack is there.
+        val error = data?.getStringExtra(EXTRA_VALIDATION_ERROR)
+        val added = resultCode == RESULT_OK ||
+            data?.getBooleanExtra("add_successful", false) == true ||
+            data?.getBooleanExtra("already_added", false) == true ||
+            (error == null && identifier != null && listOf(WhatsAppApps.CONSUMER, WhatsAppApps.BUSINESS)
+                .any { WhatsAppApps.hasPack(this, it, identifier) == true })
         when {
-            resultCode == RESULT_OK -> result.success(mapOf("outcome" to "added"))
-            data != null -> result.success(
-                mapOf(
-                    "outcome" to "rejected",
-                    "message" to data.getStringExtra(EXTRA_VALIDATION_ERROR),
-                )
-            )
+            added -> result.success(mapOf("outcome" to "added"))
+            error != null -> result.success(mapOf("outcome" to "rejected", "message" to error))
             else -> result.success(mapOf("outcome" to "cancelled"))
         }
     }

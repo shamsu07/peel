@@ -124,7 +124,9 @@ Future<void> shareSticker(WidgetRef ref, StickerRecord record) async {
   } else if (Platform.isIOS && record.kind == StickerKind.still) {
     // WhatsApp on iPhone turns any shared image into a photo and fills
     // the see-through parts with black, so share it on white instead.
-    // (Android sends a shared WebP as a real sticker.)
+    // (WhatsApp on Android also takes a shared WebP as a photo, not a
+    // sticker; only a pack brings real stickers in. The WebP still suits
+    // apps that do read it as a sticker.)
     final png = await pngOnWhite(library.file(record.previewFile).path);
     final tmp = await getTemporaryDirectory();
     final path = '${tmp.path}/peel_share_${record.id}.png';
