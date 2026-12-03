@@ -15,6 +15,7 @@ import '../../core/widgets/pill_buttons.dart';
 import '../create/start.dart';
 import '../library/library_screen.dart';
 import '../../app_state.dart';
+import 'update_chip.dart';
 
 /// Home, first run ("Home · first run" on the design canvas).
 class HomeScreen extends ConsumerWidget {
@@ -51,10 +52,16 @@ class HomeScreen extends ConsumerWidget {
                     onLongPress: () => context.push(Routes.lab),
                     child: Semantics(header: true, child: const PeelLogo()),
                   ),
-                  RoundIconButton(
-                    icon: Icons.settings_rounded,
-                    tooltip: 'Settings',
-                    onPressed: () => context.push(Routes.settings),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const UpdateChip(),
+                      RoundIconButton(
+                        icon: Icons.settings_rounded,
+                        tooltip: 'Settings',
+                        onPressed: () => context.push(Routes.settings),
+                      ),
+                    ],
                   ),
                 ],
               ),

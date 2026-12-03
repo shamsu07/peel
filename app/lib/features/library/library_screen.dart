@@ -18,6 +18,7 @@ import '../create/start.dart';
 import '../export/sticker_image.dart';
 import 'pending_sheet.dart';
 import 'sticker_detail_sheet.dart';
+import '../home/update_chip.dart';
 
 /// "My stickers." Home once the user has made a sticker (canvas: Home · my
 /// stickers). Packs sit in a row on top (tap one to see just its
@@ -156,10 +157,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                               child: const PeelLogo(),
                             ),
                           ),
-                          RoundIconButton(
-                            icon: Icons.settings_rounded,
-                            tooltip: 'Settings',
-                            onPressed: () => context.push(Routes.settings),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const UpdateChip(),
+                              RoundIconButton(
+                                icon: Icons.settings_rounded,
+                                tooltip: 'Settings',
+                                onPressed: () => context.push(Routes.settings),
+                              ),
+                            ],
                           ),
                         ],
                       ),

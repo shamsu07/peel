@@ -61,9 +61,23 @@ jobs:
           } > android/key.properties
       - run: flutter pub get
       - run: flutter test
+      # Android installs an APK over the app (keeping its stickers) only when
+      # it's signed with the same key and its version code isn't lower. The
+      # code follows the version (build_info_test checks), so the tag must too.
+      - name: Check the tag matches the app version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          pubspec="$(sed -n 's/^version: *\([0-9.]*\).*/\1/p' pubspec.yaml)"
+          if [ "${GITHUB_REF_NAME#v}" != "$pubspec" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME doesn't match version $pubspec in app/pubspec.yaml."
+            exit 1
+          fi
       - name: Build
         run: |
+          # The website's APK checks peelsticker.fun for updates; the Play
+          # bundle doesn't (Play updates it).
           flutter build apk --release --target-platform android-arm64 \
+            --dart-define=PEEL_UPDATES=website \
             --obfuscate --split-debug-info=build/symbols/apk
           flutter build appbundle --release \
             --obfuscate --split-debug-info=build/symbols/aab

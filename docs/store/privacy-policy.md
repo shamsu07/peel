@@ -1,6 +1,6 @@
 # Peel privacy policy
 
-*Last updated: 27 November 2026*
+*Last updated: 3 December 2026*
 
 Peel turns your photos and videos into stickers. It's built to work
 without knowing anything about you.
@@ -26,6 +26,16 @@ Only what you choose to send:
 - stickers you add to WhatsApp, which WhatsApp then handles under its own
   privacy policy;
 - files you save to Photos or share to another app.
+
+## Update check (Android app from our website only)
+
+If you installed Peel from [peelsticker.fun](https://www.peelsticker.fun)
+rather than an app store, it checks for a newer version at most once a day
+by downloading one small file from that site. The request carries nothing
+about you or your stickers. Like any web request, it reaches our host,
+Vercel, with your IP address, which Vercel may keep briefly in its logs.
+Peel from Google Play or the App Store never does this: the store updates
+it.
 
 ## Permissions
 

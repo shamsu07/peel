@@ -67,9 +67,37 @@ It runs the tests, then builds `app-release.aab` and the `.ipa`. It stops if
 `key.properties` is missing. Keep the `build/symbols/<version>` folder for
 each release: it's needed to read crash reports.
 
-For every later release, raise `version:` in `pubspec.yaml` (e.g.
-`1.0.1+2`; the number after `+` must always go up) and `appVersion` in
-`lib/core/build_info.dart`. A test checks the two match.
+For every later release, raise `version:` in `pubspec.yaml` and
+`appVersion` in `lib/core/build_info.dart`. The number after `+` is the
+version as one number, major × 10000 + minor × 100 + patch, so 1.0.1 is
+`1.0.1+10001` and 1.2.0 is `1.2.0+10200`. Tests check both.
+
+### Website APK updates
+
+People who installed the APK from peelsticker.fun get each new version as
+an update, with their stickers kept, because every release is:
+
+- **the same app** (`app.peel.peel`),
+- **signed with the same upload key** (the GitHub secrets), and
+- **numbered higher** (the rule above).
+
+Push a tag like `v1.0.1` (it must match `pubspec.yaml`) and the Release
+workflow publishes the APK. That APK is built with
+`--dart-define=PEEL_UPDATES=website`, so it checks
+`https://www.peelsticker.fun/version.json` once a day and shows an
+**Update** pill on the home screen when there's a newer version. The Play
+and App Store builds leave the check out.
+
+Two things stop an APK installing over the app ("App not installed"):
+
+- **A build signed with another key**, such as one installed from
+  `flutter run` (debug key). Uninstall it once, then install the APK.
+- **Google Play's signing key.** Play re-signs apps with its own key, so a
+  copy from Play and a copy from the website can't update each other. To
+  keep them interchangeable, when Play Console asks about app signing,
+  choose to use your own key and upload `~/peel-upload.jks`, then register
+  a new upload key for Play. Otherwise, tell people to stick to one
+  source.
 
 ## 4. App Store Connect
 
@@ -102,4 +130,4 @@ For every later release, raise `version:` in `pubspec.yaml` (e.g.
 - `flutter test` passes, and the app is tried on a real iPhone and a real
   Android phone: photo sticker, video sticker, sound, Add to WhatsApp,
   Copy, Share, Save, dark mode.
-- Version raised in both places.
+- Version raised in both places, with the matching build number.

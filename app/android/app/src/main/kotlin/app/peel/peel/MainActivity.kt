@@ -2,6 +2,7 @@ package app.peel.peel
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -36,6 +37,25 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+        // Opens a link in the browser: the update download, for the APK
+        // from peelsticker.fun. Only https links.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "peel/system")
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "openUrl" -> result.success(openUrl(call.argument<String>("url")))
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun openUrl(url: String?): Boolean {
+        val uri = url?.let(Uri::parse)?.takeIf { it.scheme == "https" } ?: return false
+        return try {
+            startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        }
     }
 
     private fun openWhatsApp(): Boolean {
