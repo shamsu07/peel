@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.annotation.OptIn
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
@@ -103,7 +104,15 @@ object HandoffExporter {
                 .build()
         }
 
-        val sequences = mutableListOf(EditedMediaItemSequence(listOf(video)))
+        // Media3 1.9 wants each sequence to say which tracks it carries.
+        // Declaring audio on the picture sequence gives the MP4 a sound
+        // track even when the clip's own sound is removed (Media3 fills it
+        // with silence), so there is always one for WhatsApp to keep.
+        val sequences = mutableListOf(
+            EditedMediaItemSequence.Builder(setOf(C.TRACK_TYPE_AUDIO, C.TRACK_TYPE_VIDEO))
+                .addItem(video)
+                .build()
+        )
         val audioPath = job.audioPath
         if (job.audioMode == "replace" && audioPath != null) {
             val clip = MediaItem.ClippingConfiguration.Builder()
@@ -114,11 +123,9 @@ object HandoffExporter {
                 .setUri(Uri.fromFile(File(audioPath)))
                 .setClippingConfiguration(clip)
                 .build()
-            sequences.add(EditedMediaItemSequence(listOf(EditedMediaItem.Builder(audio).build())))
+            sequences.add(EditedMediaItemSequence.withAudioFrom(listOf(EditedMediaItem.Builder(audio).build())))
         }
-        return Composition.Builder(sequences)
-            .experimentalSetForceAudioTrack(true)
-            .build()
+        return Composition.Builder(sequences).build()
     }
 
     /** Converts our crop (fractions of the shown frame) to Media3's -1..1 space. */

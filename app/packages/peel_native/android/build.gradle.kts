@@ -79,7 +79,10 @@ dependencies {
     implementation("androidx.exifinterface:exifinterface:1.3.7")
     implementation("androidx.core:core-ktx:1.15.0")
     // Sound-sticker MP4: trim, crop, swap audio, still image to video.
-    implementation("androidx.media3:media3-transformer:1.6.1")
-    implementation("androidx.media3:media3-effect:1.6.1")
-    implementation("androidx.media3:media3-common:1.6.1")
+    // Keep this the same version video_player and just_audio bring in:
+    // Gradle ships the newest, and code built against an older one can
+    // crash at run time (media3 removes deprecated APIs between versions).
+    implementation("androidx.media3:media3-transformer:1.9.2")
+    implementation("androidx.media3:media3-effect:1.9.2")
+    implementation("androidx.media3:media3-common:1.9.2")
 }
