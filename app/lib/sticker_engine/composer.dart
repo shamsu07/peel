@@ -105,7 +105,7 @@ class PhotoComposition {
     );
   }
 
-  void paint(ui.Canvas canvas, ui.Size size) {
+  void paint(ui.Canvas canvas, ui.Size size, {bool cachedCaption = true}) {
     final k = size.width / WhatsAppStickerRules.canvasPx;
     final edge = WhatsAppStickerRules.recommendedOutlinePx * k;
     final paint = ui.Paint()..filterQuality = ui.FilterQuality.high;
@@ -147,7 +147,7 @@ class PhotoComposition {
           dst.inflate(grow),
           paint,
         );
-        caption?.paint(canvas, size);
+        caption?.paint(canvas, size, cached: cachedCaption);
         return;
       }
       if (whiteEdge) {
@@ -206,7 +206,7 @@ class PhotoComposition {
       canvas.restore();
     }
 
-    caption?.paint(canvas, size);
+    caption?.paint(canvas, size, cached: cachedCaption);
   }
 
   static ui.Rect _fit(ui.Image image, ui.Rect box) {
@@ -258,7 +258,7 @@ class PhotoComposition {
   /// The finished sticker as straight RGBA, 512 x 512.
   Future<Uint8List> renderRgba() async {
     if (caption != null) await Caption.ensureFontsLoaded();
-    return renderRgbaWith(paint);
+    return renderRgbaWith((c, s) => paint(c, s, cachedCaption: false));
   }
 }
 
@@ -292,7 +292,8 @@ class VideoFrameStyle {
         ui.Paint()..color = const ui.Color(0xFFFFFFFF),
       );
     }
-    caption?.paint(canvas, size);
+    // Only ever rendered off-screen, so never the shared recording.
+    caption?.paint(canvas, size, cached: false);
   }
 
   /// The overlay for the sticker's MP4: the white edge and caption, plus

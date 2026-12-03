@@ -101,13 +101,17 @@ class Caption {
 
   /// Makes sure the caption fonts are downloaded before painting off-screen.
   static Future<void> ensureFontsLoaded() async {
-    if (!PeelType.useBrandFonts) return;
+    if (!PeelType.useBrandFonts || _fontsReady) return;
     for (final f in CaptionFont.values) {
       f.style(size: 10, color: PeelColors.onPastel);
     }
     await GoogleFonts.pendingFonts();
+    if (_fontsReady) return;
+    _fontsReady = true;
     clearCache(); // Anything recorded before used a stand-in font.
   }
+
+  static bool _fontsReady = false;
 
   /// Recorded captions, newest last. Laying out a caption takes about ten
   /// text layouts, and previews repaint it on every drag frame, so each
@@ -116,16 +120,24 @@ class Caption {
   static const _cacheSize = 12;
 
   /// Drops recorded captions, e.g. once fonts have loaded.
-  static void clearCache() {
-    for (final p in _cache.values) {
-      p.dispose();
-    }
-    _cache.clear();
-  }
+  ///
+  /// Recordings are dropped, never disposed: a frame on its way to the
+  /// screen may still be drawing one, and disposing it under that frame
+  /// blanks or garbles the picture on some GPUs. They're small, and the
+  /// garbage collector frees them.
+  static void clearCache() => _cache.clear();
 
   /// Paints the caption across [size], scaled for a 512 px sticker.
-  void paint(ui.Canvas canvas, ui.Size size) {
+  ///
+  /// Previews replay a recorded copy. Pass [cached] false when rendering
+  /// a sticker off-screen: it then draws fresh and shares nothing with what
+  /// is on screen, which can be disposed at any moment.
+  void paint(ui.Canvas canvas, ui.Size size, {bool cached = true}) {
     if (isEmpty) return;
+    if (!cached) {
+      _draw(canvas, size);
+      return;
+    }
     final key =
         '$text|${font.name}|${color.toARGB32()}|${look.name}|$centerY|'
         '${this.size.name}|'
@@ -136,8 +148,7 @@ class Caption {
       _draw(ui.Canvas(recorder), size);
       picture = recorder.endRecording();
       if (_cache.length >= _cacheSize) {
-        final oldest = _cache.keys.first;
-        _cache.remove(oldest)!.dispose();
+        _cache.remove(_cache.keys.first);
       }
     }
     _cache[key] = picture; // Most recently used goes last.
