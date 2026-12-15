@@ -4,7 +4,6 @@ import '../../features/create/peeling_screen.dart';
 import '../../features/export/no_whatsapp_screen.dart';
 import '../../features/export/ready_screen.dart';
 import '../../features/export/sent_screen.dart';
-import '../../features/export/sound_handoff_screen.dart';
 import '../../features/home/home_screen.dart';
 import '../../features/lab/encoder_lab_screen.dart';
 import '../build_info.dart';
@@ -41,11 +40,6 @@ GoRouter buildRouter() => GoRouter(
     GoRoute(
       path: '/sticker/:id/sent',
       builder: (_, state) => SentScreen(id: state.pathParameters['id']!),
-    ),
-    GoRoute(
-      path: '/sticker/:id/sound',
-      builder: (_, state) =>
-          SoundHandoffScreen(id: state.pathParameters['id']!),
     ),
     GoRoute(
       path: Routes.noWhatsApp,

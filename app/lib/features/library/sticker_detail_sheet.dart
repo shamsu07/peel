@@ -1,14 +1,12 @@
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_state.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/whatsapp_colors.dart';
 import '../../core/design/typography.dart';
-import '../../core/routing/routes.dart';
 import '../../core/widgets/common.dart';
 import '../../library/sticker_record.dart';
 import '../export/sticker_actions.dart';
@@ -186,18 +184,19 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
                 label: copyLabel(copy),
                 onTap: () => copySticker(context, ref, r),
               ),
-            // WhatsApp's own "Create sticker" route, for a sound that
-            // couldn't go into the pack.
-            if (r.soundFile == null && r.handoffVideo != null)
+            // Went into WhatsApp before packs carried sound.
+            if (r.sentToWhatsApp &&
+                r.hasSound &&
+                r.soundFile == null &&
+                r.packIdentifier != null)
               _Row(
                 icon: Icons.volume_up_rounded,
                 iconBackground: PeelPairs.butter.fill,
                 iconColor: PeelPairs.butter.ink,
-                label: 'Make the sound version',
-                chevron: true,
+                label: 'Add its sound in WhatsApp',
                 onTap: () {
                   Navigator.of(context).pop();
-                  widget.host.push(Routes.sound(r.id));
+                  addSoundInWhatsApp(widget.host, ref, r);
                 },
               ),
             _Row(
@@ -238,7 +237,6 @@ class _Row extends StatelessWidget {
     this.iconBackground,
     this.iconColor,
     this.labelColor,
-    this.chevron = false,
   });
 
   final IconData icon;
@@ -247,7 +245,6 @@ class _Row extends StatelessWidget {
   final Color? iconBackground;
   final Color? iconColor;
   final Color? labelColor;
-  final bool chevron;
 
   @override
   Widget build(BuildContext context) {
@@ -284,8 +281,6 @@ class _Row extends StatelessWidget {
                   ],
                 ),
               ),
-              if (chevron)
-                Icon(Icons.chevron_right_rounded, color: PeelColors.muted),
             ],
           ),
         ),

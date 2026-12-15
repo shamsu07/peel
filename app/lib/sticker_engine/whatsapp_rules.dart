@@ -46,6 +46,11 @@ abstract final class WhatsAppStickerRules {
   static const soundMaxBytes = 256 * kb;
   static const soundMaxDuration = Duration(seconds: 10);
 
+  /// The first WhatsApp versions that play sticker sounds. Older ones add
+  /// the pack without its sounds.
+  static const soundMinAndroidVersion = '2.26.48.10';
+  static const soundMinIosVersion = '2.26.48.23';
+
   /// Longest sound we make, a little under the limit.
   static const soundTargetDuration = Duration(milliseconds: 9900);
 

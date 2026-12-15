@@ -11,6 +11,7 @@ import '../../core/routing/routes.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/pill_buttons.dart';
 import '../../sticker_engine/sticker_check.dart';
+import 'sound_note.dart';
 import 'sticker_actions.dart';
 import 'copy_sticker_button.dart';
 import 'sticker_preview.dart';
@@ -100,13 +101,7 @@ class _ReadyScreenState extends ConsumerState<ReadyScreen> {
                           ),
                           if (record.hasSound) ...[
                             const SizedBox(height: 14),
-                            PeelNote(
-                              pair: PeelPairs.butter,
-                              icon: Icons.volume_up_rounded,
-                              text: record.soundFile != null
-                                  ? 'The sound goes in too. Tap the sticker in WhatsApp to hear it.'
-                                  : 'The sound comes next. WhatsApp needs one extra step for it. We’ll walk you through.',
-                            ),
+                            StickerSoundNote(record: record),
                           ],
                         ],
                       ),

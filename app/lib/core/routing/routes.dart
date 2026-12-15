@@ -15,7 +15,6 @@ abstract final class Routes {
 
   static String ready(String id) => '/sticker/$id/ready';
   static String sent(String id) => '/sticker/$id/sent';
-  static String sound(String id) => '/sticker/$id/sound';
   static String noWhatsAppFor(String id) => '$noWhatsApp?id=$id';
 
   /// Phase 0 encoder test screen. Remove before launch.

@@ -271,6 +271,54 @@ void main() {
         isFalse,
       );
     });
+
+    test('an older sticker in a pack can be given its sound', () async {
+      final (id, file) = await packWithSound(null);
+      final before = (await store.load()).packs.single.imageDataVersion;
+      expect(await store.setStickerSound(id, file, sound), isTrue);
+      final pack = (await store.load()).packs.single;
+      final entry = pack.stickers.firstWhere((s) => s.imageFile == file);
+      expect(entry.soundFile, file.replaceAll('.webp', '.opus'));
+      expect(
+        await store.stickerFile(id, entry.soundFile!).readAsBytes(),
+        sound,
+      );
+      expect(pack.imageDataVersion, greaterThan(before));
+      expect(pack.stickers.where((s) => s.bonus), hasLength(2));
+      expect(await store.setStickerSound(id, file, Uint8List(10)), isFalse);
+      expect(await store.setStickerSound(id, 'nope.webp', sound), isFalse);
+    });
+  });
+
+  group('WhatsApp versions', () {
+    test('compares number by number', () {
+      expect(compareVersions('2.26.47.82', '2.26.48.10'), -1);
+      expect(compareVersions('2.26.48.10', '2.26.48.10'), 0);
+      expect(compareVersions('2.26.48.100', '2.26.48.23'), 1);
+      expect(compareVersions('2.27.1', '2.26.48.10'), 1);
+      expect(compareVersions('2.26.48', '2.26.48.0'), 0);
+    });
+
+    test('finds a WhatsApp too old for sticker sounds', () {
+      const fresh = WhatsAppStatus(
+        consumerInstalled: true,
+        businessInstalled: true,
+        consumerVersion: '2.26.49.1',
+        businessVersion: '2.26.48.10',
+      );
+      expect(fresh.tooOldForSound(), isNull);
+      const old = WhatsAppStatus(
+        consumerInstalled: true,
+        businessInstalled: false,
+        consumerVersion: '2.25.30.4',
+      );
+      expect(old.tooOldForSound(), '2.25.30.4');
+      const unknown = WhatsAppStatus(
+        consumerInstalled: true,
+        businessInstalled: false,
+      );
+      expect(unknown.tooOldForSound(), isNull);
+    });
   });
 
   group('WhatsAppBridge', () {

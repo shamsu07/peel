@@ -122,6 +122,25 @@ class WhatsAppExporter {
     return (await packs.createPack(records.first.kind, name: name)).identifier;
   }
 
+  /// For a sticker that went into WhatsApp before packs carried sound:
+  /// makes its sound, adds it to the sticker's pack and sends the pack
+  /// again. On Android WhatsApp updates the pack; on iPhone it gets a new
+  /// copy with the sound.
+  Future<SendResult> addSound(StickerRecord record) async {
+    try {
+      final r = await prepareSound?.call(record) ?? record;
+      if (r.soundFile == null || !await library.addSoundToPack(r)) {
+        return const SendResult(
+          SendOutcome.failed,
+          message: 'the sound couldn’t be made',
+        );
+      }
+      return await resend(r);
+    } catch (e) {
+      return SendResult(SendOutcome.failed, message: '$e');
+    }
+  }
+
   /// Sends the pack [record] is in again, e.g. to WhatsApp Business too.
   Future<SendResult> resend(StickerRecord record) async {
     final pack = await packOf(record);

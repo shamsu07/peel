@@ -26,6 +26,21 @@ object WhatsAppApps {
         false
     }
 
+    /** The installed app's version, e.g. "2.26.48.10"; null if missing. */
+    fun versionName(context: Context, packageName: String): String? = try {
+        if (Build.VERSION.SDK_INT >= 33) {
+            context.packageManager.getPackageInfo(
+                packageName,
+                PackageManager.PackageInfoFlags.of(0),
+            ).versionName
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(packageName, 0).versionName
+        }
+    } catch (e: PackageManager.NameNotFoundException) {
+        null
+    }
+
     /**
      * Asks WhatsApp's own provider whether our pack is in its tray.
      * Null if that WhatsApp app is not installed; false if it is too old to

@@ -294,6 +294,42 @@ class PackStore {
     return (pack, fileName);
   }
 
+  /// Gives a sticker already in the pack [identifier] its [sound], for
+  /// stickers that went in before packs carried sound. False if the sticker
+  /// isn't there or WhatsApp would refuse the sound.
+  Future<bool> setStickerSound(
+    String identifier,
+    String imageFile,
+    Uint8List sound,
+  ) async {
+    if (checkStickerSound(sound).isNotEmpty) return false;
+    final manifest = await load();
+    final packs = [...manifest.packs];
+    final index = packs.indexWhere((p) => p.identifier == identifier);
+    if (index == -1) return false;
+    final users = [...packs[index].userStickers];
+    final at = users.indexWhere((s) => s.imageFile == imageFile);
+    if (at == -1) return false;
+    final soundName = '${imageFile.replaceAll(RegExp(r'\.webp$'), '')}.opus';
+    await stickerFile(identifier, soundName).writeAsBytes(sound, flush: true);
+    final s = users[at];
+    users[at] = StickerEntry(
+      imageFile: s.imageFile,
+      emojis: s.emojis,
+      accessibilityText: s.accessibilityText,
+      soundFile: soundName,
+    );
+    packs[index] = await _withBonus(packs[index], users);
+    await _save(
+      PackManifest(
+        packs: packs,
+        androidPlayStoreLink: manifest.androidPlayStoreLink,
+        iosAppStoreLink: manifest.iosAppStoreLink,
+      ),
+    );
+    return true;
+  }
+
   /// Renames a pack that hasn't reached WhatsApp yet.
   Future<void> renamePack(String identifier, String name) async {
     final manifest = await load();

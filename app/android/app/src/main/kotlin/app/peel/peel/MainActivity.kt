@@ -35,6 +35,7 @@ class MainActivity : FlutterActivity() {
                         result,
                     )
                     "openWhatsApp" -> result.success(openWhatsApp())
+                    "openStore" -> result.success(openStore())
                     else -> result.notImplemented()
                 }
             }
@@ -67,9 +68,26 @@ class MainActivity : FlutterActivity() {
         return true
     }
 
+    /** WhatsApp's page in the Play Store (or the web), to update it. */
+    private fun openStore(): Boolean {
+        val pkg = listOf(WhatsAppApps.CONSUMER, WhatsAppApps.BUSINESS)
+            .firstOrNull { WhatsAppApps.isInstalled(this, it) } ?: WhatsAppApps.CONSUMER
+        for (uri in listOf("market://details?id=$pkg", "https://play.google.com/store/apps/details?id=$pkg")) {
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                return true
+            } catch (e: ActivityNotFoundException) {
+                // Try the next one.
+            }
+        }
+        return false
+    }
+
     private fun status(identifier: String?): Map<String, Any?> = mapOf(
         "consumerInstalled" to WhatsAppApps.isInstalled(this, WhatsAppApps.CONSUMER),
         "businessInstalled" to WhatsAppApps.isInstalled(this, WhatsAppApps.BUSINESS),
+        "consumerVersion" to WhatsAppApps.versionName(this, WhatsAppApps.CONSUMER),
+        "businessVersion" to WhatsAppApps.versionName(this, WhatsAppApps.BUSINESS),
         "consumerHasPack" to identifier?.let {
             WhatsAppApps.hasPack(this, WhatsAppApps.CONSUMER, it)
         },

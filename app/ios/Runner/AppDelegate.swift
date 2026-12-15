@@ -65,6 +65,14 @@ final class WhatsAppBridge: NSObject, FlutterPlugin {
         result(["outcome": opened ? "sentToWhatsApp" : "notInstalled"])
       }
 
+    case "openStore":
+      // WhatsApp Messenger in the App Store.
+      guard let url = URL(string: "itms-apps://apps.apple.com/app/id310633997") else {
+        result(false)
+        return
+      }
+      UIApplication.shared.open(url) { opened in result(opened) }
+
     case "openWhatsApp":
       guard isInstalled, let url = URL(string: "whatsapp://") else {
         result(false)

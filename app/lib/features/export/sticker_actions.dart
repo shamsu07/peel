@@ -74,6 +74,28 @@ Future<void> sendToWhatsApp(
   }
 }
 
+/// For a sticker that went into WhatsApp before packs carried sound:
+/// gives it its sound there in one tap.
+Future<void> addSoundInWhatsApp(
+  BuildContext context,
+  WidgetRef ref,
+  StickerRecord record,
+) async {
+  final exporter = await ref.read(exporterProvider.future);
+  final result = await exporter.addSound(record);
+  await ref.read(libraryProvider.notifier).reload();
+  if (!context.mounted) return;
+  showPeelSnack(context, switch (result.outcome) {
+    SendOutcome.sent when exporter.updatesMakeCopies =>
+      'WhatsApp got a new copy of the pack with the sound. You can remove '
+          'the old one there.',
+    SendOutcome.sent => 'Sound added. Tap the sticker in WhatsApp to hear it.',
+    SendOutcome.notInstalled => 'WhatsApp isn’t installed.',
+    SendOutcome.cancelled => 'Not added. Try again from the sticker.',
+    _ => 'Couldn’t add the sound. Please try again.',
+  });
+}
+
 Future<void> saveToPhotos(
   BuildContext context,
   WidgetRef ref,
@@ -200,25 +222,6 @@ Future<bool> copySticker(
     );
   }
   return ok;
-}
-
-Future<bool> saveHandoffVideo(
-  BuildContext context,
-  WidgetRef ref,
-  StickerRecord record,
-) async {
-  final video = record.handoffVideo;
-  if (video == null) return false;
-  final library = await ref.read(libraryStoreProvider.future);
-  try {
-    if (!await Gal.hasPermission() && !await Gal.requestPermission()) {
-      return false;
-    }
-    await Gal.putVideo(library.file(video).path);
-    return true;
-  } on GalException {
-    return false;
-  }
 }
 
 /// What to play for a sticker's sound: its audio file, or the sound track of

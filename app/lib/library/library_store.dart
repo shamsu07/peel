@@ -105,6 +105,15 @@ class LibraryStore {
     );
   }
 
+  /// Puts [record]'s sound into the pack it's already in. False if it has
+  /// no pack or no usable sound.
+  Future<bool> addSoundToPack(StickerRecord record) async {
+    final id = record.packIdentifier, name = record.packFile;
+    final sound = await _soundBytes(record);
+    if (id == null || name == null || sound == null) return false;
+    return packs.setStickerSound(id, name, sound);
+  }
+
   Future<Uint8List?> _soundBytes(StickerRecord record) async {
     final name = record.soundFile;
     if (name == null) return null;

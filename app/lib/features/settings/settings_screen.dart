@@ -11,6 +11,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/routing/routes.dart';
 import '../../core/widgets/common.dart';
+import '../export/sound_note.dart';
 import '../../whatsapp/whatsapp_bridge.dart';
 
 /// Settings: grouped sections of rows, the pattern people know from their
@@ -43,9 +44,20 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     false => 'Not installed',
   };
 
+  /// Android only: [version] if it's too old to play sticker sounds.
+  String? _tooOld(String? version) =>
+      Platform.isAndroid &&
+          version != null &&
+          compareVersions(version, soundMinWhatsApp) < 0
+      ? version
+      : null;
+
   @override
   Widget build(BuildContext context) {
     final status = _status;
+    final consumerOld = _tooOld(status?.consumerVersion);
+    final businessOld = _tooOld(status?.businessVersion);
+    void update() => ref.read(bridgeProvider).openStore();
     return Scaffold(
       body: SafeArea(
         child: ListView(
@@ -91,14 +103,24 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                   icon: Icons.chat_bubble_rounded,
                   pair: PeelPairs.mint,
                   title: 'WhatsApp',
+                  subtitle: consumerOld == null
+                      ? null
+                      : 'Version $consumerOld can’t play sticker sounds. '
+                            'Tap to update.',
                   value: _installed(status?.consumerInstalled),
+                  onTap: consumerOld == null ? null : update,
                 ),
                 if (Platform.isAndroid)
                   SettingsRow(
                     icon: Icons.storefront_rounded,
                     pair: PeelPairs.sky,
                     title: 'WhatsApp Business',
+                    subtitle: businessOld == null
+                        ? null
+                        : 'Version $businessOld can’t play sticker sounds. '
+                              'Tap to update.',
                     value: _installed(status?.businessInstalled),
+                    onTap: businessOld == null ? null : update,
                   ),
                 SettingsRow(
                   icon: Icons.north_east_rounded,
@@ -365,24 +387,24 @@ class InfoPage extends StatelessWidget {
     ],
   );
 
-  static InfoPage soundHelp() => const InfoPage(
+  static InfoPage soundHelp() => InfoPage(
     title: 'Stickers with sound.',
     sections: [
       (
-        'Why there’s an extra step',
-        'WhatsApp lets you make stickers with sound inside WhatsApp, but it '
-            'doesn’t let other apps add them yet. WhatsApp has said it plans to.',
+        'How it works',
+        'The sound goes into WhatsApp with the sticker, in the same tap. '
+            'In a chat, tap the sticker to hear it.',
       ),
       (
-        'What Peel does',
-        'Peel adds the moving sticker to WhatsApp straight away, and saves a '
-            'short video of it with your sound to Photos.',
+        'Up to 10 seconds',
+        'A sound can be up to 10 seconds. A moving sticker keeps looping '
+            'while its sound plays once.',
       ),
       (
-        'Finishing it in WhatsApp',
-        'Open a chat, tap the sticker icon, tap Create sticker, pick the video '
-            'and keep its sound. When WhatsApp opens this up to apps, Peel will '
-            'do it in one tap.',
+        'Needs an up-to-date WhatsApp',
+        'Sounds play in WhatsApp $soundMinWhatsApp or later. Older versions '
+            'add the sticker without its sound, so update WhatsApp if you '
+            'don’t hear it.',
       ),
     ],
   );

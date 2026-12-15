@@ -241,24 +241,10 @@ class _SentScreenState extends ConsumerState<SentScreen>
                 ],
               ),
               const SizedBox(height: 10),
-              // A sound already in the pack needs no extra step.
-              if (record.hasSound &&
-                  record.soundFile == null &&
-                  record.handoffVideo != null)
-                PrimaryPillButton(
-                  label: 'Next: give it its sound',
-                  leading: Icon(
-                    Icons.volume_up_rounded,
-                    color: PeelPairs.butter.fill,
-                  ),
-                  onPressed: () =>
-                      context.pushReplacement(Routes.sound(record.id)),
-                )
-              else
-                PrimaryPillButton(
-                  label: 'Done',
-                  onPressed: () => context.go(Routes.home),
-                ),
+              PrimaryPillButton(
+                label: 'Done',
+                onPressed: () => context.go(Routes.home),
+              ),
             ],
           ),
         ),
