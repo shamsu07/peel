@@ -27,6 +27,9 @@ class PeelApp extends ConsumerStatefulWidget {
 class _PeelAppState extends ConsumerState<PeelApp> with WidgetsBindingObserver {
   late final GoRouter _router = buildRouter();
 
+  /// The mode of the last build, to spot a change.
+  bool? _builtDark;
+
   bool get _systemDark =>
       WidgetsBinding.instance.platformDispatcher.platformBrightness ==
       Brightness.dark;
@@ -95,7 +98,15 @@ class _PeelAppState extends ConsumerState<PeelApp> with WidgetsBindingObserver {
     };
     PeelColors.dark = dark;
     // Colours are read when widgets build, so a mode change rebuilds the
-    // whole app (the key); the router keeps where you were.
+    // whole app (the key); the router keeps where you were. The open
+    // screens survive that (GoRouter keeps its navigator), and their const
+    // widgets wouldn't build again, so every one is marked to build too.
+    if (_builtDark != null && _builtDark != dark) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) rebuildEverything(context);
+      });
+    }
+    _builtDark = dark;
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark,
       child: MaterialApp.router(
@@ -108,6 +119,16 @@ class _PeelAppState extends ConsumerState<PeelApp> with WidgetsBindingObserver {
       ),
     );
   }
+}
+
+/// Builds every widget under [context] again, const ones included.
+void rebuildEverything(BuildContext context) {
+  void visit(Element e) {
+    e.markNeedsBuild();
+    e.visitChildren(visit);
+  }
+
+  (context as Element).visitChildren(visit);
 }
 
 /// The same soft bounce at the ends of every list on both platforms, in

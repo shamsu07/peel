@@ -3,6 +3,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:peel/app.dart';
 import 'package:peel/app_state.dart';
+import 'package:peel/core/appearance.dart';
+import 'package:peel/core/build_info.dart';
+import 'package:peel/core/design/tokens.dart';
 import 'package:peel/core/design/typography.dart';
 import 'package:peel/library/sticker_record.dart';
 import 'package:peel/sticker_engine/sticker_check.dart';
@@ -108,5 +111,38 @@ void main() {
     await tester.tap(find.text('Your photos stay on this phone'));
     await tester.pumpAndSettle();
     expect(find.text('Everything happens on your phone'), findsOneWidget);
+  });
+
+  testWidgets('switching to dark recolours every row in Settings', (
+    tester,
+  ) async {
+    initialAppearance = Appearance.light;
+    addTearDown(() {
+      initialAppearance = Appearance.system;
+      PeelColors.dark = false;
+    });
+    await pumpApp(tester);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Dark'));
+    await tester.pumpAndSettle();
+    expect(PeelColors.dark, isTrue);
+
+    await tester.dragUntilVisible(
+      find.text(appVersion),
+      find.byType(ListView),
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    Color? colour(String text) => tester
+        .widget<RichText>(
+          find.descendant(of: find.text(text), matching: find.byType(RichText)),
+        )
+        .text
+        .style
+        ?.color;
+    expect(colour('Version'), PeelColors.ink);
+    expect(colour(appVersion), PeelColors.muted);
   });
 }
