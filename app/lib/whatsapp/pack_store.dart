@@ -386,7 +386,9 @@ class PackStore {
   }
 
   /// Removes one of the user's stickers. Bonus stickers refill the pack if
-  /// it drops below 3.
+  /// it drops below 3. A pack with none of the user's stickers left is
+  /// removed (returns null): the two bonus stickers alone aren't a valid
+  /// pack, and on Android WhatsApp stops finding it.
   Future<PackEntry?> removeSticker(String identifier, String imageFile) async {
     final manifest = await load();
     final packs = [...manifest.packs];
@@ -404,6 +406,19 @@ class PackStore {
       if (await file.exists()) await file.delete();
     }
 
+    if (users.isEmpty) {
+      packs.removeAt(index);
+      final dir = packDir(identifier);
+      if (await dir.exists()) await dir.delete(recursive: true);
+      await _save(
+        PackManifest(
+          packs: packs,
+          androidPlayStoreLink: manifest.androidPlayStoreLink,
+          iosAppStoreLink: manifest.iosAppStoreLink,
+        ),
+      );
+      return null;
+    }
     final pack = await _withBonus(packs[index], users);
     packs[index] = pack;
     await _save(

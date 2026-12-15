@@ -1,9 +1,9 @@
 import 'dart:io';
 import 'dart:isolate';
 import 'dart:math' as math;
-import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:path_provider/path_provider.dart';
 
@@ -15,8 +15,12 @@ import '../sticker_engine/sticker_check.dart';
 import '../sticker_engine/webp_encoder.dart';
 import 'pack_store.dart';
 
-/// The two "Bonus" stickers from the design canvas ("It’s ready."): a mint
-/// "okay!" pill and a sky "haha" block, in the sticker serif italic.
+/// The filler stickers that bring a pack up to WhatsApp's minimum of 3: the
+/// PEEL sticker (from the app icon) and a "HI!" in the logo's colours.
+///
+/// The order matters: a pack takes only as many as it's missing, from the
+/// front. One sticker of the user's gets both; two get just PEEL; three or
+/// more get none.
 class DrawnBonusSource implements BonusSource {
   DrawnBonusSource({this.encoder = const WebpEncoder()});
 
@@ -25,23 +29,25 @@ class DrawnBonusSource implements BonusSource {
 
   static const _designs = [
     _BonusDesign(
-      id: 'okay',
-      text: 'okay!',
-      pair: PeelPairs.mint,
-      pill: true,
-      tilt: -0.14,
-      emojis: ['👍', '👌'],
-      alt: 'Mint sticker with text that reads "okay!"',
+      id: 'peel',
+      emojis: ['👋', '😀'],
+      alt: 'Colourful sticker with text that reads "PEEL" in English',
     ),
     _BonusDesign(
-      id: 'haha',
-      text: 'haha',
-      pair: PeelPairs.sky,
-      pill: false,
-      tilt: 0.12,
-      emojis: ['😂', '🤣'],
-      alt: 'Blue sticker with text that reads "haha"',
+      id: 'hi',
+      emojis: ['👋', '🙋'],
+      alt: 'Colourful sticker with text that reads "HI!" in English',
     ),
+  ];
+
+  /// The PEEL sticker art, cut from the app icon's foreground.
+  static const logoAsset = 'assets/brand/peel_sticker.png';
+
+  // The logo's letter colours.
+  static const _hiColours = [
+    ui.Color(0xFFFF3EA5), // pink
+    ui.Color(0xFFFF7A00), // orange
+    ui.Color(0xFF31B248), // green
   ];
 
   @override
@@ -50,7 +56,7 @@ class DrawnBonusSource implements BonusSource {
 
   Future<List<BonusSticker>> _make(StickerKind kind) async {
     final cache = await _cacheDir();
-    String? family;
+    _Art? art;
     final out = <BonusSticker>[];
     for (final d in _designs) {
       final name =
@@ -60,10 +66,10 @@ class DrawnBonusSource implements BonusSource {
       if (cached != null && await cached.exists()) {
         bytes = await cached.readAsBytes();
       } else {
-        family ??= await _serifFamily();
+        art ??= await _Art.load();
         bytes = kind == StickerKind.still
-            ? await _still(d, family)
-            : await _moving(d, family);
+            ? await _still(d, art)
+            : await _moving(d, art);
         if (cached != null) await cached.writeAsBytes(bytes, flush: true);
       }
       out.add(
@@ -83,7 +89,7 @@ class DrawnBonusSource implements BonusSource {
   static Future<Directory?> _cacheDir() async {
     try {
       final support = await getApplicationSupportDirectory();
-      final dir = Directory('${support.path}/bonus_v2');
+      final dir = Directory('${support.path}/bonus_v3');
       await dir.create(recursive: true);
       return dir;
     } catch (_) {
@@ -91,115 +97,152 @@ class DrawnBonusSource implements BonusSource {
     }
   }
 
-  /// Loads Instrument Serif (when brand fonts are on) and returns its family.
-  static Future<String?> _serifFamily() async {
-    if (!PeelType.useBrandFonts) return null;
-    try {
-      final family = GoogleFonts.instrumentSerif(fontStyle: ui.FontStyle.italic)
-          .fontFamily;
-      await GoogleFonts.pendingFonts();
-      return family;
-    } catch (_) {
-      return null;
-    }
-  }
-
-  Future<Uint8List> _still(_BonusDesign d, String? family) async {
-    final rgba = await renderRgba((c, s) => _paint(c, s, d, family, 0));
+  Future<Uint8List> _still(_BonusDesign d, _Art art) async {
+    final rgba = await renderRgba((c, s) => _paint(c, s, d, art, 0));
     return (await encodeStillInBackground(rgba)).bytes;
   }
 
   /// A gentle wiggle, 8 frames over 0.8 s. The first frame is the full
   /// sticker, as WhatsApp requires.
-  Future<Uint8List> _moving(_BonusDesign d, String? family) async {
+  Future<Uint8List> _moving(_BonusDesign d, _Art art) async {
     const frames = 8;
     final rgba = <Uint8List>[
       for (var i = 0; i < frames; i++)
         await renderRgba(
-          (c, s) => _paint(
-            c,
-            s,
-            d,
-            family,
-            math.sin(i / frames * math.pi * 2) * 0.07,
-          ),
+          (c, s) =>
+              _paint(c, s, d, art, math.sin(i / frames * math.pi * 2) * 0.07),
         ),
     ];
-    // Drawing needs the UI thread; encoding doesn't, so it runs off it.
-    return Isolate.run(() => encodeWiggle(rgba));
+    return _encodeOffThread(rgba);
   }
 
   static void _paint(
     ui.Canvas canvas,
     ui.Size size,
     _BonusDesign d,
-    String? family,
+    _Art art,
     double wiggle,
   ) {
     final center = size.center(ui.Offset.zero);
     canvas
       ..save()
       ..translate(center.dx, center.dy)
-      ..rotate(d.tilt + wiggle)
+      ..rotate((d.id == 'hi' ? -0.1 : 0.04) + wiggle)
       ..translate(-center.dx, -center.dy);
-
-    final builder =
-        ui.ParagraphBuilder(
-            ui.ParagraphStyle(
-              textAlign: ui.TextAlign.center,
-              fontFamily: family,
-              fontStyle: ui.FontStyle.italic,
-              fontSize: 150,
-              height: 1.0,
-            ),
-          )
-          ..pushStyle(ui.TextStyle(color: d.pair.ink))
-          ..addText(d.text);
-    final paragraph = builder.build()
-      ..layout(const ui.ParagraphConstraints(width: 460));
-    final textWidth = paragraph.longestLine;
-
-    final block = ui.RRect.fromRectAndRadius(
-      ui.Rect.fromCenter(
-        center: center,
-        width: math.min(470, textWidth + 90),
-        height: paragraph.height + 56,
-      ),
-      ui.Radius.circular(d.pill ? 200 : 60),
-    );
-    // White die-cut edge, a soft shadow, then the colour block.
-    canvas.drawRRect(
-      block.inflate(18).shift(const ui.Offset(0, 10)),
-      ui.Paint()
-        ..color = const ui.Color(0x29111113)
-        ..maskFilter = const ui.MaskFilter.blur(ui.BlurStyle.normal, 12),
-    );
-    canvas.drawRRect(block.inflate(18), ui.Paint()..color = PeelColors.white);
-    canvas.drawRRect(block, ui.Paint()..color = d.pair.fill);
-    canvas.drawParagraph(
-      paragraph,
-      ui.Offset(center.dx - 230, center.dy - paragraph.height / 2 - 4),
-    );
+    if (d.id == 'peel') {
+      _paintLogo(canvas, size, art.logo);
+    } else {
+      _paintHi(canvas, size, art.family);
+    }
     canvas.restore();
+  }
+
+  /// The icon art already has its white edge, shadow and peeled corner.
+  static void _paintLogo(ui.Canvas canvas, ui.Size size, ui.Image logo) {
+    final scale = math.min(
+      (size.width - 40) / logo.width,
+      (size.height - 40) / logo.height,
+    );
+    final w = logo.width * scale, h = logo.height * scale;
+    canvas.drawImageRect(
+      logo,
+      ui.Rect.fromLTWH(0, 0, logo.width.toDouble(), logo.height.toDouble()),
+      ui.Rect.fromCenter(
+        center: size.center(ui.Offset.zero),
+        width: w,
+        height: h,
+      ),
+      ui.Paint()..filterQuality = ui.FilterQuality.high,
+    );
+  }
+
+  /// "HI!" in rounded letters, one logo colour each, on a white die-cut
+  /// edge with a soft shadow, like the PEEL sticker.
+  static void _paintHi(ui.Canvas canvas, ui.Size size, String? family) {
+    ui.Paragraph build(ui.Paint? Function(int letter) paintFor) {
+      final b = ui.ParagraphBuilder(
+        ui.ParagraphStyle(
+          textAlign: ui.TextAlign.center,
+          fontFamily: family,
+          fontWeight: ui.FontWeight.w800,
+          fontSize: 280,
+          height: 1.0,
+        ),
+      );
+      const text = 'HI!';
+      for (var i = 0; i < text.length; i++) {
+        b
+          ..pushStyle(ui.TextStyle(foreground: paintFor(i)))
+          ..addText(text[i])
+          ..pop();
+      }
+      return b.build()..layout(ui.ParagraphConstraints(width: size.width));
+    }
+
+    ui.Paint edge(ui.Color colour, {double blur = 0}) {
+      final p = ui.Paint()
+        ..color = colour
+        ..style = ui.PaintingStyle.stroke
+        ..strokeWidth = 56
+        ..strokeJoin = ui.StrokeJoin.round
+        ..strokeCap = ui.StrokeCap.round;
+      if (blur > 0) {
+        p.maskFilter = ui.MaskFilter.blur(ui.BlurStyle.normal, blur);
+      }
+      return p;
+    }
+
+    final shadow = build((_) => edge(const ui.Color(0x33111113), blur: 12));
+    final white = build((_) => edge(PeelColors.white));
+    final letters = build((i) => ui.Paint()..color = _hiColours[i]);
+    // The line box leaves room for descenders that "HI!" doesn't have, so
+    // the letters sit a little lower than the box's centre.
+    final at = ui.Offset(0, (size.height - letters.height) / 2 + 34);
+    canvas
+      ..drawParagraph(shadow, at + const ui.Offset(0, 10))
+      ..drawParagraph(white, at)
+      ..drawParagraph(letters, at);
+  }
+}
+
+/// Drawing needs the UI thread; encoding doesn't, so it runs off it. A
+/// function of its own, so the isolate's closure holds only the frames (not
+/// the logo image, which can't be sent).
+Future<Uint8List> _encodeOffThread(List<Uint8List> rgba) =>
+    Isolate.run(() => encodeWiggle(rgba));
+
+/// What the bonus stickers are drawn from.
+class _Art {
+  const _Art(this.logo, this.family);
+
+  final ui.Image logo;
+
+  /// Baloo 2 when brand fonts are on (the logo's rounded letters).
+  final String? family;
+
+  static Future<_Art> load() async {
+    final data = await rootBundle.load(DrawnBonusSource.logoAsset);
+    final codec = await ui.instantiateImageCodec(data.buffer.asUint8List());
+    final logo = (await codec.getNextFrame()).image;
+    String? family;
+    if (PeelType.useBrandFonts) {
+      try {
+        family = GoogleFonts.baloo2(fontWeight: ui.FontWeight.w800).fontFamily;
+        await GoogleFonts.pendingFonts();
+      } catch (_) {}
+    }
+    return _Art(logo, family);
   }
 }
 
 class _BonusDesign {
   const _BonusDesign({
     required this.id,
-    required this.text,
-    required this.pair,
-    required this.pill,
-    required this.tilt,
     required this.emojis,
     required this.alt,
   });
 
   final String id;
-  final String text;
-  final InkPair pair;
-  final bool pill;
-  final double tilt;
   final List<String> emojis;
   final String alt;
 }

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +24,17 @@ Future<void> showStickerDetail(
   (_) => _DetailSheet(record: record, host: context),
 );
 
+/// What deleting [r] does, said plainly. Android: Peel takes it out of its
+/// pack too, and WhatsApp updates its copy of the pack (the pack's version
+/// changes). iPhone: WhatsApp keeps its own copy of every pack it was sent,
+/// and no app can change that copy.
+String deletedMessage(StickerRecord r, {required bool isIOS}) {
+  if (!r.sentToWhatsApp) return 'Sticker deleted.';
+  return isIOS
+      ? 'Deleted from Peel. WhatsApp keeps the copy it has.'
+      : 'Deleted, and taken out of its WhatsApp pack.';
+}
+
 class _DetailSheet extends ConsumerStatefulWidget {
   const _DetailSheet({required this.record, required this.host});
 
@@ -45,7 +58,7 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
     final bar = messenger.showSnackBar(
       // Closes by itself after 5 s; Undo works until then.
       peelSnackBar(
-        'Sticker deleted.',
+        deletedMessage(record, isIOS: Platform.isIOS),
         actionLabel: 'Undo',
         duration: const Duration(seconds: 5),
       ),

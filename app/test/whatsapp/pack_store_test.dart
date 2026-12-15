@@ -38,7 +38,7 @@ class FakeBonus implements BonusSource {
 
   @override
   Future<List<BonusSticker>> bonusFor(StickerKind kind) async => [
-    for (final id in ['okay', 'haha'])
+    for (final id in ['peel', 'hi'])
       BonusSticker(
         fileName: 'bonus_${id}_${kind.name}.webp',
         bytes: kind == StickerKind.still ? still : moving,
@@ -96,14 +96,38 @@ void main() {
   );
 
   test('bonus stickers drop out as the user makes more', () async {
-    await addStill(2);
+    await addStill(1);
     var pack = (await store.load()).packs.single;
+    expect(pack.stickers.where((s) => s.bonus).map((s) => s.imageFile), [
+      'bonus_peel_still.webp',
+      'bonus_hi_still.webp',
+    ]);
+
+    await addStill(1);
+    pack = (await store.load()).packs.single;
     expect((pack.userStickers.length, pack.bonusCount), (2, 1));
+    expect(
+      pack.stickers.where((s) => s.bonus).single.imageFile,
+      'bonus_peel_still.webp',
+      reason: 'HI! goes first, PEEL stays',
+    );
 
     await addStill(1);
     pack = (await store.load()).packs.single;
     expect((pack.userStickers.length, pack.bonusCount), (3, 0));
     expect(pack.imageDataVersion, 3, reason: 'bumped on every change');
+  });
+
+  test('removing the last of the user\'s stickers removes the pack', () async {
+    await addStill(1);
+    final pack = (await store.load()).packs.single;
+    final after = await store.removeSticker(
+      pack.identifier,
+      pack.userStickers.single.imageFile,
+    );
+    expect(after, isNull);
+    expect((await store.load()).packs, isEmpty);
+    expect(await store.packDir(pack.identifier).exists(), isFalse);
   });
 
   test('still and moving stickers go to separate packs', () async {
