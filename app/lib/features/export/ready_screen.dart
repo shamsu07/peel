@@ -100,10 +100,12 @@ class _ReadyScreenState extends ConsumerState<ReadyScreen> {
                           ),
                           if (record.hasSound) ...[
                             const SizedBox(height: 14),
-                            const PeelNote(
+                            PeelNote(
                               pair: PeelPairs.butter,
                               icon: Icons.volume_up_rounded,
-                              text: 'The sound comes next. WhatsApp needs one extra step for it. We’ll walk you through.',
+                              text: record.soundFile != null
+                                  ? 'The sound goes in too. Tap the sticker in WhatsApp to hear it.'
+                                  : 'The sound comes next. WhatsApp needs one extra step for it. We’ll walk you through.',
                             ),
                           ],
                         ],

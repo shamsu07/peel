@@ -173,7 +173,9 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
                 label: copyLabel(copy),
                 onTap: () => copySticker(context, ref, r),
               ),
-            if (r.handoffVideo != null)
+            // WhatsApp's own "Create sticker" route, for a sound that
+            // couldn't go into the pack.
+            if (r.soundFile == null && r.handoffVideo != null)
               _Row(
                 icon: Icons.volume_up_rounded,
                 iconBackground: PeelPairs.butter.fill,

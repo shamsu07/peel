@@ -453,6 +453,65 @@ class HandoffJob {
   }
 }
 
+/// A sticker's sound as Opus packets, for an Ogg file WhatsApp accepts
+/// (lib/sticker_engine/sticker_sound.dart writes the file).
+class OpusClip {
+  OpusClip({
+    required this.preSkip,
+    required this.sampleCount,
+    required this.packets,
+  });
+
+  /// The encoder's lead-in, in 48 kHz samples.
+  int preSkip;
+
+  /// The sound's real length, in 48 kHz samples.
+  int sampleCount;
+
+  List<Uint8List> packets;
+
+  List<Object?> _toList() {
+    return <Object?>[
+      preSkip,
+      sampleCount,
+      packets,
+    ];
+  }
+
+  Object encode() {
+    return _toList();  }
+
+  static OpusClip decode(Object result) {
+    result as List<Object?>;
+    return OpusClip(
+      preSkip: result[0]! as int,
+      sampleCount: result[1]! as int,
+      packets: (result[2]! as List<Object?>).cast<Uint8List>(),
+    );
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  bool operator ==(Object other) {
+    if (other is! OpusClip || other.runtimeType != runtimeType) {
+      return false;
+    }
+    if (identical(this, other)) {
+      return true;
+    }
+    return _deepEquals(preSkip, other.preSkip) && _deepEquals(sampleCount, other.sampleCount) && _deepEquals(packets, other.packets);
+  }
+
+  @override
+  // ignore: avoid_equals_and_hash_code_on_mutable_classes
+  int get hashCode => _deepHash(<Object?>[runtimeType, ..._toList()]);
+
+  @override
+  String toString() {
+    return 'OpusClip(preSkip: $preSkip, sampleCount: $sampleCount, packets: $packets)';
+  }
+}
+
 
 class _PigeonCodec extends StandardMessageCodec {
   const _PigeonCodec();
@@ -476,6 +535,9 @@ class _PigeonCodec extends StandardMessageCodec {
     }    else if (value is HandoffJob) {
       buffer.putUint8(133);
       writeValue(buffer, value.encode());
+    }    else if (value is OpusClip) {
+      buffer.putUint8(134);
+      writeValue(buffer, value.encode());
     } else {
       super.writeValue(buffer, value);
     }
@@ -494,6 +556,8 @@ class _PigeonCodec extends StandardMessageCodec {
         return FrameJob.decode(readValue(buffer)!);
       case 133:
         return HandoffJob.decode(readValue(buffer)!);
+      case 134:
+        return OpusClip.decode(readValue(buffer)!);
       default:
         return super.readValueOfType(type, buffer);
     }
@@ -626,6 +690,28 @@ class PeelNativeApi {
     )
     ;
     return pigeonVar_replyValue! as String;
+  }
+
+  /// Encodes [durationMs] of the sound in the file at [path] (an audio file,
+  /// or a video's sound track) from [startMs] as mono 48 kHz Opus at about
+  /// 32 kbps. Null when the file has no sound or the phone has no Opus
+  /// encoder (Android 9 and older).
+  Future<OpusClip?> encodeStickerSound(String path, int startMs, int durationMs) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.peel_native.PeelNativeApi.encodeStickerSound$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[path, startMs, durationMs]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: true,
+    )
+    ;
+    return pigeonVar_replyValue as OpusClip?;
   }
 
   /// Puts a sticker image on the clipboard (WebP plus a PNG fallback).

@@ -241,7 +241,10 @@ class _SentScreenState extends ConsumerState<SentScreen>
                 ],
               ),
               const SizedBox(height: 10),
-              if (record.hasSound && record.handoffVideo != null)
+              // A sound already in the pack needs no extra step.
+              if (record.hasSound &&
+                  record.soundFile == null &&
+                  record.handoffVideo != null)
                 PrimaryPillButton(
                   label: 'Next: give it its sound',
                   leading: Icon(

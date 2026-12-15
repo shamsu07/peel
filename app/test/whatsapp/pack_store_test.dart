@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:peel/features/lab/synthetic_clip.dart';
 import 'package:peel/sticker_engine/compressor.dart';
 import 'package:peel/sticker_engine/sticker_check.dart';
+import 'package:peel/sticker_engine/sticker_sound.dart';
 import 'package:peel/whatsapp/pack_store.dart';
 import 'package:peel/whatsapp/whatsapp_bridge.dart';
 
@@ -177,6 +178,75 @@ void main() {
       isTrue,
     );
     expect(first['emojis'], isNotEmpty);
+  });
+
+  group('sticker sounds', () {
+    // One second of fake 20 ms Opus packets.
+    final sound = writeOggOpus(
+      packets: [
+        for (var i = 0; i < 51; i++) Uint8List.fromList([0x78, i, 1, 2, 3]),
+      ],
+      preSkip: 312,
+      sampleCount: opusRate,
+    );
+
+    Future<(String, String)> packWithSound(Uint8List? s) async {
+      final pack = await store.createPack(StickerKind.moving);
+      final (_, file) = await store.addStickerTo(
+        pack.identifier,
+        webp: moving,
+        trayPng: fakeTrayPng(),
+        sound: s,
+      );
+      return (pack.identifier, file);
+    }
+
+    test('a sound goes into the pack next to its sticker', () async {
+      final (id, file) = await packWithSound(sound);
+      final pack = (await store.load()).packs.single;
+      final entry = pack.stickers.firstWhere((s) => s.imageFile == file);
+      expect(entry.soundFile, file.replaceAll('.webp', '.opus'));
+      expect(
+        await store.stickerFile(id, entry.soundFile!).readAsBytes(),
+        sound,
+      );
+      expect(
+        pack.stickers.where((s) => s.bonus).every((s) => s.soundFile == null),
+        isTrue,
+      );
+      expect(await store.validate(pack), isEmpty);
+    });
+
+    test('the iOS payload carries it as sound_data', () async {
+      await packWithSound(sound);
+      final pack = (await store.load()).packs.single;
+      final json = jsonDecode(utf8.decode(await store.iosPayload(pack))) as Map;
+      final stickers = (json['stickers'] as List).cast<Map>();
+      expect(base64Decode(stickers.first['sound_data'] as String), sound);
+      expect(
+        stickers.skip(1).every((s) => !s.containsKey('sound_data')),
+        isTrue,
+      );
+    });
+
+    test('a sound WhatsApp would refuse is left out', () async {
+      final (_, file) = await packWithSound(Uint8List.fromList([1, 2, 3]));
+      final pack = (await store.load()).packs.single;
+      expect(
+        pack.stickers.firstWhere((s) => s.imageFile == file).soundFile,
+        isNull,
+      );
+      expect(await store.validate(pack), isEmpty);
+    });
+
+    test('removing the sticker removes its sound', () async {
+      final (id, file) = await packWithSound(sound);
+      await store.removeSticker(id, file);
+      expect(
+        await store.stickerFile(id, file.replaceAll('.webp', '.opus')).exists(),
+        isFalse,
+      );
+    });
   });
 
   group('WhatsAppBridge', () {

@@ -43,12 +43,18 @@ class WhatsAppExporter {
     required this.library,
     required this.packs,
     required this.bridge,
+    this.prepareSound,
     bool? isIOS,
   }) : _isIOS = isIOS ?? Platform.isIOS;
 
   final LibraryStore library;
   final PackStore packs;
   final WhatsAppBridge bridge;
+
+  /// Makes a sticker's pack sound if it has none yet (stickers made before
+  /// WhatsApp took sounds). Best effort.
+  final Future<StickerRecord> Function(StickerRecord)? prepareSound;
+
   final bool _isIOS;
 
   /// True when adding to a pack WhatsApp already has makes a second copy.
@@ -74,7 +80,8 @@ class WhatsAppExporter {
     assert(records.every((r) => r.kind == kind), 'one kind per pack');
     try {
       final id = packIdentifier ?? await _newPackFor(records, newPackName);
-      for (final r in records) {
+      for (var r in records) {
+        r = await prepareSound?.call(r) ?? r;
         final tray = await trayPngFromImageFile(
           library.file(r.previewFile).path,
         );

@@ -298,6 +298,10 @@ public class PeelNativePlugin: NSObject, FlutterPlugin, PeelNativeApi {
 
   // MARK: Clipboard
 
+  func encodeStickerSound(path: String, startMs: Int64, durationMs: Int64) async throws -> OpusClip? {
+    try await StickerSoundEncoder.encode(path: path, startMs: startMs, durationMs: durationMs)
+  }
+
   func copyStickerToClipboard(webpPath: String, pngPath: String) throws -> Bool {
     var item: [String: Any] = [:]
     if let webp = FileManager.default.contents(atPath: webpPath) {

@@ -119,6 +119,24 @@ class HandoffJob {
   String? overlayPath;
 }
 
+/// A sticker's sound as Opus packets, for an Ogg file WhatsApp accepts
+/// (lib/sticker_engine/sticker_sound.dart writes the file).
+class OpusClip {
+  OpusClip({
+    required this.preSkip,
+    required this.sampleCount,
+    required this.packets,
+  });
+
+  /// The encoder's lead-in, in 48 kHz samples.
+  int preSkip;
+
+  /// The sound's real length, in 48 kHz samples.
+  int sampleCount;
+
+  List<Uint8List> packets;
+}
+
 @HostApi()
 abstract class PeelNativeApi {
   /// Starts downloading the cut-out model if the phone needs it (Android).
@@ -141,6 +159,13 @@ abstract class PeelNativeApi {
   /// Returns the written MP4 path.
   @async
   String exportHandoffVideo(HandoffJob job);
+
+  /// Encodes [durationMs] of the sound in the file at [path] (an audio file,
+  /// or a video's sound track) from [startMs] as mono 48 kHz Opus at about
+  /// 32 kbps. Null when the file has no sound or the phone has no Opus
+  /// encoder (Android 9 and older).
+  @async
+  OpusClip? encodeStickerSound(String path, int startMs, int durationMs);
 
   /// Puts a sticker image on the clipboard (WebP plus a PNG fallback).
   bool copyStickerToClipboard(String webpPath, String pngPath);

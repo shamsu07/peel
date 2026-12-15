@@ -98,10 +98,41 @@ class LibraryStore {
       trayPng: trayPng,
       emojis: record.emojis,
       accessibilityText: record.accessibilityText,
+      sound: await _soundBytes(record),
     );
     return update(
       record.copyWith(packIdentifier: identifier, packFile: fileName),
     );
+  }
+
+  Future<Uint8List?> _soundBytes(StickerRecord record) async {
+    final name = record.soundFile;
+    if (name == null) return null;
+    final f = file(name);
+    return await f.exists() ? f.readAsBytes() : null;
+  }
+
+  /// What a sticker's sound is made from: its audio file, or the sound
+  /// track of its video (for a video's original sound). Null when it has no
+  /// sound.
+  ({String path, int startMs, int durationMs})? soundSource(StickerRecord r) {
+    final sound = r.sound;
+    if (sound == null) return null;
+    if (sound.path != null) {
+      return (
+        path: sound.path!,
+        startMs: sound.startMs,
+        durationMs: sound.durationMs,
+      );
+    }
+    if (r.handoffVideo != null) {
+      return (
+        path: file(r.handoffVideo!).path,
+        startMs: 0,
+        durationMs: sound.durationMs,
+      );
+    }
+    return null;
   }
 
   Future<StickerRecord> update(StickerRecord record) async {
@@ -126,7 +157,8 @@ class LibraryStore {
     for (final name in [
       record.webpFile,
       record.previewFile,
-      if (record.handoffVideo != null) record.handoffVideo!,
+      ?record.handoffVideo,
+      ?record.soundFile,
     ]) {
       final f = file(name);
       if (await f.exists()) await f.delete();

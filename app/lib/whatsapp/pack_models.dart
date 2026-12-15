@@ -9,6 +9,7 @@ class StickerEntry {
     required this.imageFile,
     required this.emojis,
     this.accessibilityText = '',
+    this.soundFile,
     this.bonus = false,
   });
 
@@ -16,12 +17,16 @@ class StickerEntry {
     imageFile: json['image_file']! as String,
     emojis: (json['emojis']! as List).cast<String>(),
     accessibilityText: (json['accessibility_text'] as String?) ?? '',
+    soundFile: json['sound_file'] as String?,
     bonus: (json['bonus'] as bool?) ?? false,
   );
 
   final String imageFile;
   final List<String> emojis;
   final String accessibilityText;
+
+  /// The sticker's sound (an .opus file next to the image), or null.
+  final String? soundFile;
 
   /// Filler stickers we add so a pack reaches WhatsApp's minimum of 3.
   final bool bonus;
@@ -30,6 +35,7 @@ class StickerEntry {
     'image_file': imageFile,
     'emojis': emojis,
     'accessibility_text': accessibilityText,
+    if (soundFile != null) 'sound_file': soundFile,
     'bonus': bonus,
   };
 }

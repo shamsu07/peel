@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:peel_native/peel_native.dart';
 
+import 'create/sticker_sound_maker.dart';
 import 'library/library_store.dart';
 import 'library/sticker_record.dart';
 import 'whatsapp/bonus_stickers.dart';
@@ -29,6 +30,11 @@ final exporterProvider = FutureProvider<WhatsAppExporter>(
     library: await ref.watch(libraryStoreProvider.future),
     packs: await ref.watch(packStoreProvider.future),
     bridge: ref.watch(bridgeProvider),
+    prepareSound: (r) async => ensureStickerSound(
+      r,
+      library: await ref.read(libraryStoreProvider.future),
+      native: ref.read(nativeProvider),
+    ),
   ),
 );
 

@@ -495,6 +495,56 @@ struct HandoffJob: Hashable, CustomStringConvertible {
   }
 }
 
+/// A sticker's sound as Opus packets, for an Ogg file WhatsApp accepts
+/// (lib/sticker_engine/sticker_sound.dart writes the file).
+///
+/// Generated class from Pigeon that represents data sent in messages.
+struct OpusClip: Hashable, CustomStringConvertible {
+  /// The encoder's lead-in, in 48 kHz samples.
+  var preSkip: Int64
+  /// The sound's real length, in 48 kHz samples.
+  var sampleCount: Int64
+  var packets: [FlutterStandardTypedData]
+
+
+  // swift-format-ignore: AlwaysUseLowerCamelCase
+  static func fromList(_ pigeonVar_list: [Any?]) -> OpusClip? {
+    let preSkip = pigeonVar_list[0] as! Int64
+    let sampleCount = pigeonVar_list[1] as! Int64
+    let packets = pigeonVar_list[2] as! [FlutterStandardTypedData]
+
+    return OpusClip(
+      preSkip: preSkip,
+      sampleCount: sampleCount,
+      packets: packets
+    )
+  }
+  func toList() -> [Any?] {
+    return [
+      preSkip,
+      sampleCount,
+      packets,
+    ]
+  }
+  static func == (lhs: OpusClip, rhs: OpusClip) -> Bool {
+    if Swift.type(of: lhs) != Swift.type(of: rhs) {
+      return false
+    }
+    return MessagesPigeonInternal.deepEquals(lhs.preSkip, rhs.preSkip) && MessagesPigeonInternal.deepEquals(lhs.sampleCount, rhs.sampleCount) && MessagesPigeonInternal.deepEquals(lhs.packets, rhs.packets)
+  }
+
+  func hash(into hasher: inout Hasher) {
+    hasher.combine("OpusClip")
+    MessagesPigeonInternal.deepHash(value: preSkip, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: sampleCount, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: packets, hasher: &hasher)
+  }
+
+  public var description: String {
+    return "OpusClip(preSkip: \(String(describing: preSkip)), sampleCount: \(String(describing: sampleCount)), packets: \(String(describing: packets)))"
+  }
+}
+
 private class MessagesPigeonCodecReader: FlutterStandardReader {
   override func readValue(ofType type: UInt8) -> Any? {
     switch type {
@@ -508,6 +558,8 @@ private class MessagesPigeonCodecReader: FlutterStandardReader {
       return FrameJob.fromList(self.readValue() as! [Any?])
     case 133:
       return HandoffJob.fromList(self.readValue() as! [Any?])
+    case 134:
+      return OpusClip.fromList(self.readValue() as! [Any?])
     default:
       return super.readValue(ofType: type)
     }
@@ -530,6 +582,9 @@ private class MessagesPigeonCodecWriter: FlutterStandardWriter {
       super.writeValue(value.toList())
     } else if let value = value as? HandoffJob {
       super.writeByte(133)
+      super.writeValue(value.toList())
+    } else if let value = value as? OpusClip {
+      super.writeByte(134)
       super.writeValue(value.toList())
     } else {
       super.writeValue(value)
@@ -564,6 +619,11 @@ protocol PeelNativeApi {
   func extractFrames(job: FrameJob) async throws -> Int64
   /// Returns the written MP4 path.
   func exportHandoffVideo(job: HandoffJob) async throws -> String
+  /// Encodes [durationMs] of the sound in the file at [path] (an audio file,
+  /// or a video's sound track) from [startMs] as mono 48 kHz Opus at about
+  /// 32 kbps. Null when the file has no sound or the phone has no Opus
+  /// encoder (Android 9 and older).
+  func encodeStickerSound(path: String, startMs: Int64, durationMs: Int64) async throws -> OpusClip?
   /// Puts a sticker image on the clipboard (WebP plus a PNG fallback).
   func copyStickerToClipboard(webpPath: String, pngPath: String) throws -> Bool
   /// Puts one clipboard item with several representations: each key is a
@@ -693,6 +753,29 @@ class PeelNativeApiSetup {
       }
     } else {
       exportHandoffVideoChannel.setMessageHandler(nil)
+    }
+    /// Encodes [durationMs] of the sound in the file at [path] (an audio file,
+    /// or a video's sound track) from [startMs] as mono 48 kHz Opus at about
+    /// 32 kbps. Null when the file has no sound or the phone has no Opus
+    /// encoder (Android 9 and older).
+    let encodeStickerSoundChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.peel_native.PeelNativeApi.encodeStickerSound\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      encodeStickerSoundChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let pathArg = args[0] as! String
+        let startMsArg = args[1] as! Int64
+        let durationMsArg = args[2] as! Int64
+        Task { @MainActor in
+          do {
+            let result = try await api.encodeStickerSound(path: pathArg, startMs: startMsArg, durationMs: durationMsArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      encodeStickerSoundChannel.setMessageHandler(nil)
     }
     /// Puts a sticker image on the clipboard (WebP plus a PNG fallback).
     let copyStickerToClipboardChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.peel_native.PeelNativeApi.copyStickerToClipboard\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)

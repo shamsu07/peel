@@ -51,10 +51,20 @@ class StickerContentProvider : ContentProvider() {
         const val STICKER_EMOJI = "sticker_emoji"
         const val STICKER_ACCESSIBILITY_TEXT = "sticker_accessibility_text"
 
+        // Optional sticker sound (WhatsApp/stickers, Dec 2026): the file name
+        // of an .opus next to the image, served through stickers_asset like
+        // the images. Older WhatsApp versions ignore the column.
+        const val STICKER_SOUND_FILE_NAME = "sticker_sound_file_name"
+
         fun authorityFor(packageName: String) = "$packageName.stickercontentprovider"
     }
 
-    private data class Sticker(val file: String, val emojis: List<String>, val alt: String)
+    private data class Sticker(
+        val file: String,
+        val emojis: List<String>,
+        val alt: String,
+        val sound: String?,
+    )
 
     private data class Pack(
         val identifier: String,
@@ -101,6 +111,7 @@ class StickerContentProvider : ContentProvider() {
                                 file = st.getString("image_file"),
                                 emojis = (0 until e.length()).map { k -> e.getString(k) },
                                 alt = st.optString("accessibility_text", ""),
+                                sound = st.optString("sound_file", "").ifEmpty { null },
                             )
                         },
                     )
@@ -170,10 +181,10 @@ class StickerContentProvider : ContentProvider() {
 
     private fun stickersCursor(pack: Pack?): MatrixCursor {
         val cursor = MatrixCursor(
-            arrayOf(STICKER_FILE_NAME, STICKER_EMOJI, STICKER_ACCESSIBILITY_TEXT)
+            arrayOf(STICKER_FILE_NAME, STICKER_EMOJI, STICKER_ACCESSIBILITY_TEXT, STICKER_SOUND_FILE_NAME)
         )
         pack?.stickers?.forEach { s ->
-            cursor.addRow(arrayOf(s.file, s.emojis.joinToString(","), s.alt))
+            cursor.addRow(arrayOf(s.file, s.emojis.joinToString(","), s.alt, s.sound))
         }
         return cursor
     }
@@ -187,13 +198,17 @@ class StickerContentProvider : ContentProvider() {
                 "vnd.android.cursor.item/vnd.$authority.$METADATA"
             segments.size == 2 && segments[0] == STICKERS ->
                 "vnd.android.cursor.dir/vnd.$authority.$STICKERS"
-            segments.size == 3 && segments[0] == STICKERS_ASSET ->
-                if (segments[2].endsWith(".png")) "image/png" else "image/webp"
+            segments.size == 3 && segments[0] == STICKERS_ASSET -> when {
+                segments[2].endsWith(".png") -> "image/png"
+                segments[2].endsWith(".opus") -> "audio/ogg"
+                segments[2].endsWith(".m4a") -> "audio/mp4"
+                else -> "image/webp"
+            }
             else -> throw IllegalArgumentException("Unknown URI: $uri")
         }
     }
 
-    /** Serves `stickers_asset/<identifier>/<file>` for stickers and the tray icon. */
+    /** Serves `stickers_asset/<identifier>/<file>` for stickers, their sounds and the tray icon. */
     override fun openAssetFile(uri: Uri, mode: String): AssetFileDescriptor? {
         checkAuthority(uri)
         val segments = uri.pathSegments
@@ -203,7 +218,8 @@ class StickerContentProvider : ContentProvider() {
 
         // Only files listed in the index, so no path tricks can reach other files.
         val pack = loadManifest().packs.firstOrNull { it.identifier == identifier } ?: return null
-        val listed = fileName == pack.trayFile || pack.stickers.any { it.file == fileName }
+        val listed = fileName == pack.trayFile ||
+            pack.stickers.any { it.file == fileName || it.sound == fileName }
         if (!listed) return null
 
         val file = File(File(packsDir, identifier), fileName)

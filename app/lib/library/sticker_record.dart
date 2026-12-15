@@ -53,6 +53,7 @@ class StickerRecord {
     required this.previewFile,
     this.sound,
     this.handoffVideo,
+    this.soundFile,
     this.packIdentifier,
     this.packFile,
     this.sentToWhatsApp = false,
@@ -71,6 +72,7 @@ class StickerRecord {
         ? null
         : StickerSound.fromJson((json['sound']! as Map).cast()),
     handoffVideo: json['handoffVideo'] as String?,
+    soundFile: json['soundFile'] as String?,
     packIdentifier: json['packIdentifier'] as String?,
     packFile: json['packFile'] as String?,
     sentToWhatsApp: (json['sentToWhatsApp'] as bool?) ?? false,
@@ -95,6 +97,11 @@ class StickerRecord {
   /// The MP4 made for WhatsApp's "Create sticker" (stickers with sound).
   final String? handoffVideo;
 
+  /// The sound as WhatsApp takes it in a pack: an Ogg Opus file in the
+  /// library folder. Null when it has no sound, or this phone can't make
+  /// one (Android 9 and older).
+  final String? soundFile;
+
   /// Which hidden pack holds it, and its file name there.
   final String? packIdentifier;
   final String? packFile;
@@ -110,6 +117,7 @@ class StickerRecord {
   StickerRecord copyWith({
     StickerSound? sound,
     String? handoffVideo,
+    String? soundFile,
     String? packIdentifier,
     String? packFile,
     bool? sentToWhatsApp,
@@ -122,6 +130,7 @@ class StickerRecord {
     previewFile: previewFile,
     sound: sound ?? this.sound,
     handoffVideo: handoffVideo ?? this.handoffVideo,
+    soundFile: soundFile ?? this.soundFile,
     packIdentifier: packIdentifier ?? this.packIdentifier,
     packFile: packFile ?? this.packFile,
     sentToWhatsApp: sentToWhatsApp ?? this.sentToWhatsApp,
@@ -138,6 +147,7 @@ class StickerRecord {
     'previewFile': previewFile,
     'sound': sound?.toJson(),
     'handoffVideo': handoffVideo,
+    'soundFile': soundFile,
     'packIdentifier': packIdentifier,
     'packFile': packFile,
     'sentToWhatsApp': sentToWhatsApp,

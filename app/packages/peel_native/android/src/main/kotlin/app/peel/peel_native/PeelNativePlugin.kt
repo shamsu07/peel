@@ -46,6 +46,9 @@ class PeelNativePlugin : FlutterPlugin, PeelNativeApi {
     override suspend fun exportHandoffVideo(job: HandoffJob): String =
         HandoffExporter.export(context, job)
 
+    override suspend fun encodeStickerSound(path: String, startMs: Long, durationMs: Long): OpusClip? =
+        withContext(Dispatchers.Default) { StickerSoundEncoder.encode(path, startMs, durationMs) }
+
     override fun copyStickerToClipboard(webpPath: String, pngPath: String): Boolean =
         // The WebP is the sticker itself (and keeps animation); WhatsApp on
         // Android treats a WebP as a sticker.

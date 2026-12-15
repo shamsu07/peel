@@ -507,6 +507,58 @@ data class HandoffJob (
     return "HandoffJob(outPath=$outPath, durationMs=$durationMs, audioMode=$audioMode, imagePath=$imagePath, videoPath=$videoPath, videoStartMs=$videoStartMs, crop=$crop, audioPath=$audioPath, audioStartMs=$audioStartMs, overlayPath=$overlayPath)"
   }
 }
+
+/**
+ * A sticker's sound as Opus packets, for an Ogg file WhatsApp accepts
+ * (lib/sticker_engine/sticker_sound.dart writes the file).
+ *
+ * Generated class from Pigeon that represents data sent in messages.
+ */
+data class OpusClip (
+  /** The encoder's lead-in, in 48 kHz samples. */
+  val preSkip: Long,
+  /** The sound's real length, in 48 kHz samples. */
+  val sampleCount: Long,
+  val packets: List<ByteArray>
+)
+ {
+  companion object {
+    fun fromList(pigeonVar_list: List<Any?>): OpusClip {
+      val preSkip = pigeonVar_list[0] as Long
+      val sampleCount = pigeonVar_list[1] as Long
+      val packets = pigeonVar_list[2] as List<ByteArray>
+      return OpusClip(preSkip, sampleCount, packets)
+    }
+  }
+  fun toList(): List<Any?> {
+    return listOf(
+      preSkip,
+      sampleCount,
+      packets,
+    )
+  }
+  override fun equals(other: Any?): Boolean {
+    if (other == null || other.javaClass != javaClass) {
+      return false
+    }
+    if (this === other) {
+      return true
+    }
+    val other = other as OpusClip
+    return MessagesPigeonUtils.deepEquals(this.preSkip, other.preSkip) && MessagesPigeonUtils.deepEquals(this.sampleCount, other.sampleCount) && MessagesPigeonUtils.deepEquals(this.packets, other.packets)
+  }
+
+  override fun hashCode(): Int {
+    var result = javaClass.hashCode()
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.preSkip)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.sampleCount)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.packets)
+    return result
+  }
+  override fun toString(): String {
+    return "OpusClip(preSkip=$preSkip, sampleCount=$sampleCount, packets=$packets)"
+  }
+}
 private open class MessagesPigeonCodec : StandardMessageCodec() {
   override fun readValueOfType(type: Byte, buffer: ByteBuffer): Any? {
     return when (type) {
@@ -535,6 +587,11 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
           HandoffJob.fromList(it)
         }
       }
+      134.toByte() -> {
+        (readValue(buffer) as? List<Any?>)?.let {
+          OpusClip.fromList(it)
+        }
+      }
       else -> super.readValueOfType(type, buffer)
     }
   }
@@ -560,6 +617,10 @@ private open class MessagesPigeonCodec : StandardMessageCodec() {
         stream.write(133)
         writeValue(stream, value.toList())
       }
+      is OpusClip -> {
+        stream.write(134)
+        writeValue(stream, value.toList())
+      }
       else -> super.writeValue(stream, value)
     }
   }
@@ -578,6 +639,13 @@ interface PeelNativeApi {
   suspend fun extractFrames(job: FrameJob): Long
   /** Returns the written MP4 path. */
   suspend fun exportHandoffVideo(job: HandoffJob): String
+  /**
+   * Encodes [durationMs] of the sound in the file at [path] (an audio file,
+   * or a video's sound track) from [startMs] as mono 48 kHz Opus at about
+   * 32 kbps. Null when the file has no sound or the phone has no Opus
+   * encoder (Android 9 and older).
+   */
+  suspend fun encodeStickerSound(path: String, startMs: Long, durationMs: Long): OpusClip?
   /** Puts a sticker image on the clipboard (WebP plus a PNG fallback). */
   fun copyStickerToClipboard(webpPath: String, pngPath: String): Boolean
   /**
@@ -715,6 +783,27 @@ interface PeelNativeApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.exportHandoffVideo(jobArg))
+              } catch (exception: Throwable) {
+                MessagesPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.peel_native.PeelNativeApi.encodeStickerSound$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val pathArg = args[0] as String
+            val startMsArg = args[1] as Long
+            val durationMsArg = args[2] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.encodeStickerSound(pathArg, startMsArg, durationMsArg))
               } catch (exception: Throwable) {
                 MessagesPigeonUtils.wrapError(exception)
               }

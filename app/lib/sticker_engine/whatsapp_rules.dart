@@ -40,6 +40,15 @@ abstract final class WhatsAppStickerRules {
   static const maxAccessibilityTextStatic = 125;
   static const maxAccessibilityTextAnimated = 255;
 
+  /// Sticker sounds (WhatsApp/stickers, Dec 2026): Ogg Opus or edit-list
+  /// free M4A, at most 256 KB and 10 seconds. If one sound in a pack fails,
+  /// WhatsApp rejects the whole pack.
+  static const soundMaxBytes = 256 * kb;
+  static const soundMaxDuration = Duration(seconds: 10);
+
+  /// Longest sound we make, a little under the limit.
+  static const soundTargetDuration = Duration(milliseconds: 9900);
+
   /// White outline WhatsApp recommends around each sticker, in pixels.
   static const recommendedOutlinePx = 8;
 

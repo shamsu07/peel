@@ -13,6 +13,7 @@ import '../sticker_engine/render.dart';
 import '../sticker_engine/sticker_check.dart';
 import '../sticker_engine/whatsapp_rules.dart';
 import 'drafts.dart';
+import 'sticker_sound_maker.dart';
 
 /// Turns drafts into finished stickers in the library.
 
@@ -63,6 +64,8 @@ Future<StickerRecord> savePhotoSticker({
       await ErrorLog.record('photo sound video', e, s);
       await _deletePartial(out);
     }
+    // The sound for WhatsApp's pack, so it plays when the sticker is tapped.
+    record = await ensureStickerSound(record, library: library, native: native);
   }
   return record;
 }
@@ -272,6 +275,13 @@ class VideoMaking {
         await ErrorLog.record('video sticker MP4', e, s);
         await _deletePartial(out);
       }
+      // The sound for WhatsApp's pack (made from the MP4 for a video's own
+      // sound), so it plays when the sticker is tapped.
+      record = await ensureStickerSound(
+        record,
+        library: library,
+        native: native,
+      );
       onUpdate(const MakingUpdate(MakingStage.checking, 1));
       return record;
     } finally {

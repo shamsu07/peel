@@ -227,21 +227,12 @@ Future<bool> saveHandoffVideo(
   LibraryStore? library,
   StickerRecord r,
 ) {
+  if (library != null) return library.soundSource(r);
   final sound = r.sound;
-  if (sound == null) return null;
-  if (sound.path != null) {
-    return (
-      path: sound.path!,
-      startMs: sound.startMs,
-      durationMs: sound.durationMs,
-    );
-  }
-  if (library != null && r.handoffVideo != null) {
-    return (
-      path: library.file(r.handoffVideo!).path,
-      startMs: 0,
-      durationMs: sound.durationMs,
-    );
-  }
-  return null;
+  if (sound?.path == null) return null;
+  return (
+    path: sound!.path!,
+    startMs: sound.startMs,
+    durationMs: sound.durationMs,
+  );
 }

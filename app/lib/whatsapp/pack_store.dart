@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:path_provider/path_provider.dart';
 
 import '../sticker_engine/sticker_check.dart';
+import '../sticker_engine/sticker_sound.dart';
 import '../sticker_engine/whatsapp_rules.dart';
 import 'pack_models.dart';
 
@@ -246,6 +247,7 @@ class PackStore {
     required Uint8List trayPng,
     List<String> emojis = const ['😀'],
     String accessibilityText = '',
+    Uint8List? sound,
   }) async {
     final manifest = await load();
     final packs = [...manifest.packs];
@@ -260,8 +262,16 @@ class PackStore {
       throw StateError('${pack.name} is full');
     }
     await packDir(identifier).create(recursive: true);
-    final fileName = 's_${_clock().microsecondsSinceEpoch}.webp';
+    final base = 's_${_clock().microsecondsSinceEpoch}';
+    final fileName = '$base.webp';
     await stickerFile(identifier, fileName).writeAsBytes(webp, flush: true);
+    // A sound WhatsApp would refuse makes it refuse the whole pack, so only
+    // a sound that passes its checks goes in.
+    String? soundName;
+    if (sound != null && checkStickerSound(sound).isEmpty) {
+      soundName = '$base.opus';
+      await stickerFile(identifier, soundName).writeAsBytes(sound, flush: true);
+    }
     final tray = stickerFile(identifier, trayFileName);
     if (!await tray.exists()) await tray.writeAsBytes(trayPng, flush: true);
     pack = await _withBonus(pack, [
@@ -270,6 +280,7 @@ class PackStore {
         imageFile: fileName,
         emojis: emojis,
         accessibilityText: accessibilityText,
+        soundFile: soundName,
       ),
     ]);
     packs[index] = pack;
@@ -385,8 +396,13 @@ class PackStore {
     final users = packs[index].userStickers
         .where((s) => s.imageFile != imageFile)
         .toList();
-    final file = stickerFile(identifier, imageFile);
-    if (await file.exists()) await file.delete();
+    final removed = packs[index].stickers
+        .where((s) => s.imageFile == imageFile)
+        .firstOrNull;
+    for (final name in [imageFile, ?removed?.soundFile]) {
+      final file = stickerFile(identifier, name);
+      if (await file.exists()) await file.delete();
+    }
 
     final pack = await _withBonus(packs[index], users);
     packs[index] = pack;
@@ -478,6 +494,16 @@ class PackStore {
       if (!check.passes) {
         problems.add(PackProblem('${s.imageFile}: ${check.problems}'));
       }
+      final sound = s.soundFile;
+      if (sound != null) {
+        final file = stickerFile(pack.identifier, sound);
+        final soundProblems = await file.exists()
+            ? checkStickerSound(await file.readAsBytes())
+            : ['missing'];
+        if (soundProblems.isNotEmpty) {
+          problems.add(PackProblem('$sound: $soundProblems'));
+        }
+      }
       if (s.emojis.isEmpty ||
           s.emojis.length > WhatsAppStickerRules.maxEmojisPerSticker) {
         problems.add(PackProblem('${s.imageFile}: needs 1 to 3 emojis'));
@@ -507,6 +533,7 @@ class PackStore {
       for (final s in pack.stickers)
         (
           path: '$dir/${s.imageFile}',
+          soundPath: s.soundFile == null ? null : '$dir/${s.soundFile}',
           emojis: s.emojis,
           accessibilityText: s.accessibilityText,
         ),
@@ -518,7 +545,15 @@ class PackStore {
 Uint8List _buildIosPayload(
   Map<String, Object?> header,
   String trayPath,
-  List<({String path, List<String> emojis, String accessibilityText})> stickers,
+  List<
+    ({
+      String path,
+      String? soundPath,
+      List<String> emojis,
+      String accessibilityText,
+    })
+  >
+  stickers,
 ) {
   final json = <String, Object?>{
     ...header,
@@ -530,6 +565,10 @@ Uint8List _buildIosPayload(
           'emojis': s.emojis,
           if (s.accessibilityText.isNotEmpty)
             'accessibility_text': s.accessibilityText,
+          // WhatsApp/stickers, Dec 2026: the sound's bytes, base64. Older
+          // WhatsApp versions ignore it.
+          if (s.soundPath != null)
+            'sound_data': base64Encode(File(s.soundPath!).readAsBytesSync()),
         },
     ],
   };
