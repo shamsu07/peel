@@ -161,10 +161,11 @@ void main() {
       expect(draft.copyWith(soundMode: VideoSoundMode.mute).sound, isNull);
     });
 
-    test('a new sound is cut to the clip length', () {
+    test('with fitting off, a new sound is cut to the clip length', () {
       final s = draft
           .copyWith(
             soundMode: VideoSoundMode.replace,
+            fitToSound: false,
             newSound: const StickerSound(
               origin: SoundOrigin.file,
               path: '/a.mp3',

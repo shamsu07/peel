@@ -81,9 +81,27 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
     }
   }
 
+  /// True once "Your sound" has played its whole length.
+  bool _voiceFinished(VideoDraft d) {
+    final sound = d.newSound;
+    if (sound == null) return true;
+    return !_voice.playing ||
+        _voice.processingState == ProcessingState.completed ||
+        _voice.position.inMilliseconds >= sound.startMs + d.soundMs - 40;
+  }
+
   void _onTick() {
     final p = _player;
     if (p == null || !p.value.isInitialized) return;
+    // Stop "Your sound" where the sticker's sound ends.
+    final d = ref.read(videoDraftProvider);
+    if (d != null &&
+        d.soundMode == VideoSoundMode.replace &&
+        d.newSound != null &&
+        _voice.playing &&
+        _voice.position.inMilliseconds >= d.newSound!.startMs + d.soundMs) {
+      _voice.pause();
+    }
     if (_loop(p)) {
       _wasPlaying = true;
       return;
@@ -117,7 +135,11 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
         // A trim that runs to the very end of the video stops the player.
         if (atClipEnd) await p.play();
         _jumping = false;
-        await _restartVoice(fromStart: true);
+        // A sound longer than the clip plays on while the clip loops (as
+        // WhatsApp does); it starts again only once it has finished.
+        if (!d.clipLoopsUnderSound || _voiceFinished(d)) {
+          await _restartVoice(fromStart: true);
+        }
       }();
       return true;
     }
@@ -210,19 +232,26 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
     if (!mounted) return;
     final sound = await showSoundSheet(
       context,
-      fixedLengthMs: d.lengthMs,
+      clipLengthMs: d.lengthMs,
       start: start,
     );
     if (sound == null) {
       if (wasPlaying && mounted) await _player?.play();
       return;
     }
-    _update(
-      (d) => d.copyWith(soundMode: VideoSoundMode.replace, newSound: sound),
-    );
+    // The clip follows the new sound's length unless the user turned that
+    // off.
+    _update((d) {
+      final next = d.copyWith(
+        soundMode: VideoSoundMode.replace,
+        newSound: sound,
+      );
+      return next.fitToSound ? next.fittedToSound() : next;
+    });
     _player?.setVolume(0);
     // Play the new sound from the top of the clip.
-    await _player?.seekTo(Duration(milliseconds: d.startMs));
+    final now = ref.read(videoDraftProvider)!;
+    await _player?.seekTo(Duration(milliseconds: now.startMs));
     await _player?.play();
     await _restartVoice(fromStart: true);
   }
@@ -324,7 +353,12 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
                     minMs: _minMs,
                     maxMs: _maxMs,
                     onChanged: (start, length) => _update(
-                      (d) => d.copyWith(startMs: start, lengthMs: length),
+                      (d) => d.copyWith(
+                        startMs: start,
+                        lengthMs: length,
+                        // Dragging an end picks a length by hand.
+                        fitToSound: length == d.lengthMs ? null : false,
+                      ),
                       seek: true,
                     ),
                   ),
@@ -341,7 +375,8 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
                         onPressed: () {
                           setState(() => _lengthBeforeShorten = d.lengthMs);
                           _update(
-                            (d) => d.copyWith(lengthMs: 4000),
+                            (d) =>
+                                d.copyWith(lengthMs: 4000, fitToSound: false),
                             seek: true,
                           );
                         },
@@ -404,6 +439,12 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
                     draft: d,
                     onRecordAgain: () => _newSound(d, start: SoundStart.record),
                     onPickFile: () => _newSound(d, start: SoundStart.file),
+                    onFitChanged: (fit) => _update(
+                      (d) => fit
+                          ? d.fittedToSound()
+                          : d.copyWith(fitToSound: false),
+                      seek: true,
+                    ),
                   ),
                 ],
               ),
@@ -911,11 +952,13 @@ class _SoundPanel extends StatelessWidget {
     required this.draft,
     required this.onRecordAgain,
     required this.onPickFile,
+    required this.onFitChanged,
   });
 
   final VideoDraft draft;
   final VoidCallback onRecordAgain;
   final VoidCallback onPickFile;
+  final ValueChanged<bool> onFitChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -951,7 +994,7 @@ class _SoundPanel extends StatelessWidget {
             ? Icons.mic_rounded
             : Icons.music_note_rounded,
         newSound?.label ?? 'Your sound',
-        '$seconds, plays in step with the preview',
+        '${_s(draft.soundMs)}, plays in step with the preview',
       ),
     };
     return Container(
@@ -996,6 +1039,11 @@ class _SoundPanel extends StatelessWidget {
               ),
             ],
           ),
+          if (draft.soundMode == VideoSoundMode.replace &&
+              newSound != null) ...[
+            const SizedBox(height: 10),
+            _FitRow(draft: draft, pair: pair, onChanged: onFitChanged),
+          ],
           if (draft.soundMode == VideoSoundMode.replace) ...[
             const SizedBox(height: 12),
             Row(
@@ -1026,6 +1074,65 @@ class _SoundPanel extends StatelessWidget {
               ],
             ),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+String _s(int ms) => '${(ms / 1000).toStringAsFixed(1)} s';
+
+/// "Clip matches the sound": on, the clip is as long as the sound (or loops
+/// under a sound longer than the video); off, the sound is cut to the clip
+/// and silence fills the rest. The line under it says which, in numbers.
+class _FitRow extends StatelessWidget {
+  const _FitRow({
+    required this.draft,
+    required this.pair,
+    required this.onChanged,
+  });
+
+  final VideoDraft draft;
+  final InkPair pair;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final sound = math.min(draft.newSound!.durationMs, VideoDraft.maxClipMs);
+    final clip = draft.lengthMs;
+    final detail = switch (draft.fitToSound) {
+      true when draft.clipLoopsUnderSound =>
+        'Sound ${_s(sound)}. The ${_s(clip)} video loops under it.',
+      _ when (sound - clip).abs() < 50 => 'Clip and sound: ${_s(clip)}',
+      true => 'Clip and sound: ${_s(clip)}',
+      false when sound < clip =>
+        'Sound ${_s(sound)}, then quiet to ${_s(clip)}',
+      false => 'Sound cut to the clip’s ${_s(clip)}',
+    };
+    return MergeSemantics(
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Clip matches the sound',
+                  style: PeelType.label().copyWith(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                  ),
+                ),
+                Text(detail, style: PeelType.caption()),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          Switch.adaptive(
+            value: draft.fitToSound,
+            activeTrackColor: pair.ink,
+            onChanged: onChanged,
+          ),
         ],
       ),
     );

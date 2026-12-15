@@ -1,9 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:peel_native/peel_native.dart';
 
 import '../library/sticker_record.dart';
 import '../sticker_engine/caption.dart';
 import '../sticker_engine/composer.dart';
+import '../sticker_engine/whatsapp_rules.dart';
 
 /// The photo sticker being made, shared by Peeling, the editor, Text and
 /// Add sound.
@@ -81,8 +84,14 @@ class VideoDraft {
     required this.crop,
     this.soundMode = VideoSoundMode.original,
     this.newSound,
+    this.fitToSound = true,
     this.caption,
   });
+
+  /// Shortest and longest clip a moving sticker can be.
+  static const minClipMs = 500;
+  static final maxClipMs =
+      WhatsAppStickerRules.maxAnimationDuration.inMilliseconds;
 
   final String path;
   final VideoInfo info;
@@ -93,7 +102,39 @@ class VideoDraft {
 
   /// The replacement sound when [soundMode] is replace.
   final StickerSound? newSound;
+
+  /// With a new sound: the clip's length follows the sound's (on), or the
+  /// sound is cut to the clip and silence fills any gap (off).
+  final bool fitToSound;
   final Caption? caption;
+
+  /// How long the sticker's sound plays. With [fitToSound] the whole sound
+  /// plays even when the video is too short to match it: WhatsApp loops
+  /// the animation while the sound plays.
+  int get soundMs {
+    final s = newSound;
+    if (soundMode != VideoSoundMode.replace || s == null || !fitToSound) {
+      return lengthMs;
+    }
+    return math.min(s.durationMs, maxClipMs);
+  }
+
+  /// True when the clip is shorter than the sound and loops under it.
+  bool get clipLoopsUnderSound => soundMs > lengthMs;
+
+  /// The clip resized to the new sound: as long as the sound (within a
+  /// moving sticker's limits and the video's length), starting earlier if
+  /// the video ends too soon.
+  VideoDraft fittedToSound() {
+    final s = newSound;
+    if (s == null) return this;
+    final length = math.min(
+      s.durationMs.clamp(minClipMs, maxClipMs),
+      info.durationMs,
+    );
+    final start = math.min(startMs, math.max(0, info.durationMs - length));
+    return copyWith(startMs: start, lengthMs: length, fitToSound: true);
+  }
 
   /// The sound this sticker ends up with, if any.
   StickerSound? get sound => switch (soundMode) {
@@ -105,7 +146,7 @@ class VideoDraft {
               origin: newSound!.origin,
               path: newSound!.path,
               startMs: newSound!.startMs,
-              durationMs: lengthMs,
+              durationMs: soundMs,
               label: newSound!.label,
             ),
     VideoSoundMode.original =>
@@ -125,6 +166,7 @@ class VideoDraft {
     SquareCrop? crop,
     VideoSoundMode? soundMode,
     StickerSound? newSound,
+    bool? fitToSound,
     Caption? caption,
     bool clearCaption = false,
   }) => VideoDraft(
@@ -135,6 +177,7 @@ class VideoDraft {
     crop: crop ?? this.crop,
     soundMode: soundMode ?? this.soundMode,
     newSound: newSound ?? this.newSound,
+    fitToSound: fitToSound ?? this.fitToSound,
     caption: clearCaption ? null : (caption ?? this.caption),
   );
 }

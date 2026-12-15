@@ -20,7 +20,9 @@ const _maxMs = 10000;
 
 /// "Add a sound." (canvas: Add sound / Recording). Returns the chosen sound.
 ///
-/// [fixedLengthMs] is set for video stickers: the sound matches the clip.
+/// [clipLengthMs] is set for video stickers: a file's part starts out as
+/// long as the clip. Recordings can run to 10 s either way; the video editor
+/// fits the clip to the sound.
 /// How the sheet opens: asking, or straight into recording or the file
 /// picker (for "Record again" and "Pick a file").
 enum SoundStart { choose, record, file }
@@ -28,19 +30,19 @@ enum SoundStart { choose, record, file }
 Future<StickerSound?> showSoundSheet(
   BuildContext context, {
   StickerSound? current,
-  int? fixedLengthMs,
+  int? clipLengthMs,
   SoundStart start = SoundStart.choose,
 }) => showPeelSheet<StickerSound>(
   context,
-  (_) => _SoundSheet(fixedLengthMs: fixedLengthMs, start: start),
+  (_) => _SoundSheet(clipLengthMs: clipLengthMs, start: start),
 );
 
 enum _Mode { choose, ready, recording, paused, recorded, file }
 
 class _SoundSheet extends StatefulWidget {
-  const _SoundSheet({this.fixedLengthMs, this.start = SoundStart.choose});
+  const _SoundSheet({this.clipLengthMs, this.start = SoundStart.choose});
 
-  final int? fixedLengthMs;
+  final int? clipLengthMs;
   final SoundStart start;
 
   @override
@@ -65,14 +67,14 @@ class _SoundSheetState extends State<_SoundSheet> {
   /// start or stop it twice.
   bool _busy = false;
 
-  int get _limitMs => widget.fixedLengthMs ?? _maxMs;
+  int get _limitMs => _maxMs;
 
   // File.
   String? _filePath;
   String? _fileName;
   int _fileMs = 0;
   int _startMs = 0;
-  late int _lengthMs = widget.fixedLengthMs ?? 3000;
+  late int _lengthMs = widget.clipLengthMs ?? 3000;
 
   // Playback of the recording or the chosen part of a file.
   bool _playing = false;
@@ -281,7 +283,7 @@ class _SoundSheetState extends State<_SoundSheet> {
         _fileName = file.name;
         _fileMs = ms;
         _startMs = 0;
-        _lengthMs = math.min(widget.fixedLengthMs ?? 3000, ms);
+        _lengthMs = math.min(widget.clipLengthMs ?? 3000, ms);
         _mode = _Mode.file;
         _message = null;
       });
@@ -579,7 +581,7 @@ class _SoundSheetState extends State<_SoundSheet> {
                   origin: SoundOrigin.recording,
                   path: _recordingPath,
                   startMs: 0,
-                  durationMs: widget.fixedLengthMs ?? _recordedMs,
+                  durationMs: _recordedMs,
                   label: 'Your voice',
                 ),
               ),
@@ -616,12 +618,14 @@ class _SoundSheetState extends State<_SoundSheet> {
 
   Widget _fileView() {
     final maxStart = math.max(0, _fileMs - _lengthMs);
-    final lengths = [
+    // A video's clip length is one of the choices, so the sound can match it.
+    final lengths = {
       2000,
       3000,
       5000,
       10000,
-    ].where((l) => l <= _fileMs).toList();
+      ?widget.clipLengthMs,
+    }.where((l) => l <= _fileMs).toList()..sort();
     return PeelSheet(
       title: 'Add a sound.',
       subtitle: 'Pick the part you want.',
@@ -709,9 +713,11 @@ class _SoundSheetState extends State<_SoundSheet> {
               ],
             ),
           ),
-          if (widget.fixedLengthMs == null && lengths.isNotEmpty) ...[
+          if (lengths.isNotEmpty) ...[
             const SizedBox(height: 14),
-            Row(
+            Wrap(
+              crossAxisAlignment: WrapCrossAlignment.center,
+              runSpacing: 6,
               children: [
                 Text(
                   'How long',
@@ -723,7 +729,11 @@ class _SoundSheetState extends State<_SoundSheet> {
                 const SizedBox(width: 8),
                 for (final l in lengths) ...[
                   ChoiceChip(
-                    label: Text('${l ~/ 1000} s'),
+                    label: Text(
+                      l % 1000 == 0
+                          ? '${l ~/ 1000} s'
+                          : '${(l / 1000).toStringAsFixed(1)} s',
+                    ),
                     selected: _lengthMs == l,
                     showCheckmark: false,
                     selectedColor: PeelColors.ink,
