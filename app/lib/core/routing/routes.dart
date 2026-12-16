@@ -1,6 +1,9 @@
 /// Route paths, one per screen on the design canvas.
 abstract final class Routes {
   static const home = '/';
+
+  /// Home with the New sticker sheet open, for "Make another".
+  static const homeNewSticker = '/?new=1';
   static const peeling = '/photo/peeling';
   static const photo = '/photo';
   static const photoText = '/photo/text';

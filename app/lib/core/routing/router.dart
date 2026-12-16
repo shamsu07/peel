@@ -1,6 +1,7 @@
 import 'package:go_router/go_router.dart';
 
 import '../../features/create/peeling_screen.dart';
+import '../../features/create/start.dart';
 import '../../features/export/no_whatsapp_screen.dart';
 import '../../features/export/ready_screen.dart';
 import '../../features/export/sent_screen.dart';
@@ -17,7 +18,12 @@ import 'routes.dart';
 GoRouter buildRouter() => GoRouter(
   initialLocation: Routes.home,
   routes: [
-    GoRoute(path: Routes.home, builder: (_, _) => const HomeScreen()),
+    GoRoute(
+      path: Routes.home,
+      builder: (_, state) => state.uri.queryParameters['new'] == '1'
+          ? const OpensNewSticker(child: HomeScreen())
+          : const HomeScreen(),
+    ),
     GoRoute(
       path: Routes.peeling,
       builder: (_, state) => PeelingScreen(imagePath: state.extra! as String),

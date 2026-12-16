@@ -1,11 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:go_router/go_router.dart';
 import 'package:peel/app.dart';
 import 'package:peel/app_state.dart';
 import 'package:peel/core/appearance.dart';
 import 'package:peel/core/build_info.dart';
 import 'package:peel/core/design/tokens.dart';
+import 'package:peel/core/routing/routes.dart';
+import 'package:peel/features/home/home_screen.dart';
 import 'package:peel/core/design/typography.dart';
 import 'package:peel/library/sticker_record.dart';
 import 'package:peel/sticker_engine/sticker_check.dart';
@@ -144,5 +147,16 @@ void main() {
         ?.color;
     expect(colour('Version'), PeelColors.ink);
     expect(colour(appVersion), PeelColors.muted);
+  });
+
+  testWidgets('Make another lands on Home with the New sticker sheet open', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    GoRouter.of(tester.element(find.byType(HomeScreen)))
+        .go(Routes.homeNewSticker);
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.text('New sticker.'), findsOneWidget);
   });
 }

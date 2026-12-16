@@ -225,3 +225,27 @@ class _SourceTile extends StatelessWidget {
     );
   }
 }
+
+/// Opens the New sticker sheet over [child] once it's on screen, e.g. Home
+/// after "Make another".
+class OpensNewSticker extends ConsumerStatefulWidget {
+  const OpensNewSticker({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<OpensNewSticker> createState() => _OpensNewStickerState();
+}
+
+class _OpensNewStickerState extends ConsumerState<OpensNewSticker> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showCreateSheet(context, ref);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
+}

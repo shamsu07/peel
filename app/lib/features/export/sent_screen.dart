@@ -14,7 +14,6 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/pill_buttons.dart';
 import '../../sticker_engine/sticker_check.dart';
 import '../../whatsapp/whatsapp_bridge.dart';
-import '../create/start.dart';
 import 'sticker_actions.dart';
 import 'sticker_image.dart';
 
@@ -232,10 +231,9 @@ class _SentScreenState extends ConsumerState<SentScreen>
                     child: SecondaryPillButton(
                       label: 'Make another',
                       leading: const Icon(Icons.add_rounded, size: 18),
-                      onPressed: () {
-                        context.go(Routes.home);
-                        showCreateSheet(context, ref);
-                      },
+                      // Home opens the New sticker sheet itself: this
+                      // screen is gone by then.
+                      onPressed: () => context.go(Routes.homeNewSticker),
                     ),
                   ),
                 ],
