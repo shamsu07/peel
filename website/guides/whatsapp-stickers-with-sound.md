@@ -1,40 +1,45 @@
 ---
 title: How to make WhatsApp stickers with sound
 seo_title: How to Make WhatsApp Stickers with Sound (Audio Stickers)
-description: Make WhatsApp sound stickers with your voice or any audio clip. How audio stickers work today, how to make one, and what to do if you don’t see the option.
+description: Make WhatsApp sound stickers from your voice, a song or a video’s sound, and add them to your packs in one tap. How it works and what you need.
 link: Make stickers with sound
 order: 3
-updated: 2026-12-03
+updated: 2026-12-16
 ---
 # How to make WhatsApp stickers with sound
 
-WhatsApp now has stickers that play a sound when someone taps them: a laugh, a catchphrase, your own voice. Here’s how they work, and how to make your own with [Peel](/).
+WhatsApp has stickers that play a sound when someone taps them: a laugh, a catchphrase, your own voice. With [Peel](/) you can make your own and add them to WhatsApp with their sound, in one tap.
 
-## How sound stickers work today
+## How sound stickers work
 
-- **They’re finished inside WhatsApp.** Sound stickers are made in WhatsApp’s own **Create sticker**, from a short video with its sound.
-- **Apps can’t add them to your tray yet.** WhatsApp has said it plans to let sticker apps add sound stickers directly, but hasn’t opened this up. Its reply is public on [WhatsApp’s sticker project on GitHub](https://github.com/WhatsApp/stickers/issues/1163).
-- **They’re rolling out gradually.** Not every account has the sound option yet, even on the latest version.
+- **The sound travels with the sticker.** Sticker apps can now add stickers with sound to your WhatsApp packs, the official way. There’s nothing to finish inside WhatsApp.
+- **Tap to hear it.** In a chat, the sticker shows as usual. Tap it and its sound plays.
+- **Up to 10 seconds.** One sound per sticker, up to 10 seconds. A moving sticker keeps looping while its sound plays once.
+- **It needs an up-to-date WhatsApp.** Sounds play in WhatsApp 2.26.48.10 or later on Android, and 2.26.48.23 or later on iPhone.
 
 ## Make one with Peel
 
-1. Make a still or moving sticker, then tap **Make the sound version**. Or start from **Sound** on Peel’s home screen.
-2. Record **Your voice**, or pick an audio file. Peel trims it to a short clip.
-3. Peel saves a short video of the sticker with your sound to your Photos.
-4. In WhatsApp, open a chat, tap the sticker icon, then **Create sticker**. Pick the newest video, keep the sound, and send.
+1. Tap **New sticker** and pick a photo or a video.
+2. Add a sound. On a photo, tap **Add sound**. On a video, keep its **Original** sound or switch to **New sound**.
+3. Choose where the sound comes from: **Record** your voice, pick an **Audio file**, or take it **From a video**.
+4. Trim it. Drag the ends to keep just the part you want, slide it along, and play it back. Tap **Use this sound**.
+5. Tap **Save sticker**, then **Add to WhatsApp**.
 
-Once it’s sent, you can save it to your favourites and reuse it in any chat.
+That’s it: the sticker and its sound are in your WhatsApp sticker tray. A video sticker can also stretch or cut its clip to match the length of the sound.
 
-## No sound option?
+## Can’t hear the sound?
 
-WhatsApp is still turning sound stickers on, account by account. Update WhatsApp from the Play Store or App Store and check again in a few days. The video Peel saved stays in your Photos, so you can finish the sticker whenever the option appears.
+Update WhatsApp from the Play Store or App Store. Older versions still add the sticker, just without its sound. On Android, Peel checks your WhatsApp version and points you to the update. iPhone apps can’t see another app’s version, so check yours in the App Store.
+
+Made a sound sticker with an older Peel? Back then the sound didn’t go into the pack. Open the sticker in Peel and tap **Add its sound in WhatsApp**.
 
 ## A word of warning about “one-tap” sound sticker sites
 
-Some websites promise to send sound sticker packs straight into WhatsApp. To do that, they ask you to link your WhatsApp account to their service as a **linked device**, the same way WhatsApp Web works. A linked device can read and send your messages. That isn’t an official WhatsApp feature for stickers, and it can put your account at risk. Peel never asks for access to your WhatsApp account.
+Some websites promise to send sound sticker packs straight into WhatsApp. To do that, they ask you to link your WhatsApp account to their service as a **linked device**, the same way WhatsApp Web works. A linked device can read and send your messages, and it can put your account at risk. Peel uses WhatsApp’s official way of adding stickers and never asks for access to your WhatsApp account.
 
 ## Tips
 
 - **Keep it short.** A few seconds of sound is easier to hear and easier to reuse.
 - **Record somewhere quiet**, close to the phone, so the voice comes through clearly.
-- **Pick the moment.** Trim the clip to the punchline, not the build-up.
+- **Pick the moment.** Trim the sound to the punchline, not the build-up.
+- **Borrow from a video.** A funny clip you already have makes a great sound. Peel takes just its sound, and you trim it to the bit you want.

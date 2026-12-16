@@ -64,10 +64,12 @@ docs/                spec, decisions, research, store and release guides
 
 ### Stickers with sound
 
-No app can add sound to a WhatsApp sticker through WhatsApp's APIs today.
-Peel prepares a short MP4 and walks you through WhatsApp's own
-**Create sticker** for that last step. WhatsApp keeps up to 5 seconds of
-sound for video stickers.
+Peel adds each sticker's sound to the pack through WhatsApp's official
+sticker API (the `sticker_sound_file_name` column on Android, `sound_data`
+on iPhone): one Ogg Opus sound per sticker, up to 10 seconds and 256 KB.
+Sounds play in WhatsApp 2.26.48.10 or later on Android and 2.26.48.23 or
+later on iPhone. The sound can be a recording, an audio file or a video's
+soundtrack, trimmed in the app.
 
 ## Build it <img src="design/readme/sticker-flame.svg" height="36" align="middle" alt="">
 

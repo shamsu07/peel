@@ -29,4 +29,4 @@ WhatsApp caps every moving sticker at 500 KB. To fit, Peel balances the length, 
 
 ## Add sound too
 
-WhatsApp now has stickers that play a sound when someone taps them. Peel can give your moving sticker your voice or any audio file. See [how to make WhatsApp stickers with sound](/whatsapp-stickers-with-sound).
+WhatsApp has stickers that play a sound when someone taps them. Peel can give your moving sticker your voice, an audio file or another video’s sound, or keep the clip’s own, and the sound goes into WhatsApp with it. See [how to make WhatsApp stickers with sound](/whatsapp-stickers-with-sound).
