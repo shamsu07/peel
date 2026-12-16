@@ -159,4 +159,42 @@ void main() {
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(find.text('New sticker.'), findsOneWidget);
   });
+
+  testWidgets('the date rail lines up with the real list', (tester) async {
+    final now = DateTime.now();
+    final stickers = [
+      for (var i = 0; i < 60; i++)
+        StickerRecord(
+          id: 's$i',
+          kind: StickerKind.still,
+          source: StickerSource.photo,
+          // Today, yesterday and two older months.
+          createdAt: now.subtract(Duration(days: [0, 1, 40, 80][i % 4])),
+          webpFile: 's$i.webp',
+          previewFile: 's$i.png',
+        ),
+    ];
+    await pumpApp(tester, stickers: stickers);
+    // A fast fling brings the rail up.
+    await tester.fling(
+      find.byType(CustomScrollView),
+      const Offset(0, -900),
+      4000,
+    );
+    await tester.pumpAndSettle();
+
+    // The top of the rail is the top of the dated stickers.
+    final rail = find.bySemanticsLabel('Jump to a date');
+    final gesture = await tester.startGesture(
+      tester.getTopRight(rail) + const Offset(-10, 1),
+    );
+    await tester.pump();
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final listTop = tester.getTopLeft(find.byType(CustomScrollView)).dy;
+    expect(
+      tester.getTopLeft(find.text('TODAY')).dy - listTop,
+      closeTo(8 + (32 - tester.getSize(find.text('TODAY')).height) / 2, 2),
+    );
+  });
 }

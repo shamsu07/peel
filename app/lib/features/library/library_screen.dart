@@ -16,6 +16,7 @@ import '../../sticker_engine/sticker_check.dart';
 import '../../whatsapp/pack_models.dart';
 import '../create/start.dart';
 import '../export/sticker_image.dart';
+import 'date_scrubber.dart';
 import 'pending_sheet.dart';
 import 'sticker_detail_sheet.dart';
 import '../home/update_chip.dart';
@@ -35,6 +36,17 @@ class LibraryScreen extends ConsumerStatefulWidget {
 class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   bool _sending = false;
   List<PackEntry> _packs = const [];
+  final _scroll = ScrollController();
+
+  /// Space under the list, so the last stickers clear the New sticker
+  /// button.
+  static const _bottomSpace = 140.0;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
 
   @override
   void initState() {
@@ -65,13 +77,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
     if (mounted) setState(() => _sending = false);
   }
 
-  /// Every sticker, under date headings.
-  List<Widget> _stickerSections(List<StickerRecord> stickers) {
+  /// The stickers grouped by when they were made, newest first.
+  Map<String, List<StickerRecord>> _byDate(List<StickerRecord> stickers) {
     final groups = <String, List<StickerRecord>>{};
     final now = DateTime.now();
     for (final r in stickers) {
       groups.putIfAbsent(_whenLabel(r.createdAt, now), () => []).add(r);
     }
+    return groups;
+  }
+
+  /// Every sticker, under date headings.
+  List<Widget> _stickerSections(Map<String, List<StickerRecord>> groups) {
     return [
       for (final e in groups.entries) ...[
         _SectionLabel(e.key),
@@ -129,6 +146,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Widget build(BuildContext context) {
     final stickers = widget.stickers;
     final unsent = stickers.where((r) => !r.sentToWhatsApp).toList();
+    final groups = _byDate(stickers);
+    final insets = MediaQuery.paddingOf(context);
+    final heights = dateSectionHeights(
+      width: MediaQuery.sizeOf(context).width - insets.left - insets.right,
+      counts: [for (final g in groups.values) g.length],
+      gutter: PeelSpace.gutter,
+    );
+    final sections = [
+      for (final (i, label) in groups.keys.indexed)
+        (label: label, height: heights[i]),
+    ];
 
     return Scaffold(
       body: SafeArea(
@@ -136,6 +164,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
         child: Stack(
           children: [
             CustomScrollView(
+              controller: _scroll,
               slivers: [
                 SliverPadding(
                   padding: const EdgeInsets.fromLTRB(
@@ -239,9 +268,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                   const SliverToBoxAdapter(child: SizedBox(height: 12)),
                 ],
-                ..._stickerSections(stickers),
-                const SliverToBoxAdapter(child: SizedBox(height: 140)),
+                ..._stickerSections(groups),
+                const SliverToBoxAdapter(child: SizedBox(height: _bottomSpace)),
               ],
+            ),
+            // Jump through the stickers by date, once there are enough.
+            Positioned(
+              right: 0,
+              top: 56,
+              bottom: 120 + insets.bottom,
+              child: DateScrubber(
+                controller: _scroll,
+                sections: sections,
+                bottomPadding: _bottomSpace,
+              ),
             ),
             Positioned(
               left: 0,
