@@ -28,33 +28,36 @@ final whatsAppStatusProvider = FutureProvider.autoDispose<WhatsAppStatus?>((
 String? whatsAppTooOldForSound(WhatsAppStatus? status) =>
     Platform.isAndroid ? status?.tooOldForSound() : null;
 
-/// iPhone only: the user said their WhatsApp is up to date, so the note
-/// about which version plays sounds isn't shown again. (iPhone apps can't
-/// read another app's version, so Peel has to ask.)
-class WhatsAppUpToDateNotifier extends AsyncNotifier<bool> {
-  static Future<File> _file() async => File(
-    '${(await getApplicationSupportDirectory()).path}/whatsapp_up_to_date.txt',
-  );
+/// iPhone only: the user said their WhatsApp is up to date, so nothing
+/// about versions shows again. (iPhone apps can't read another app's
+/// version, so Peel has to ask.) Read before the app starts, so the Ready
+/// screen never flashes the note and then hides it.
+bool initialWhatsAppUpToDate = false;
 
+Future<File> _upToDateFile() async => File(
+  '${(await getApplicationSupportDirectory()).path}/whatsapp_up_to_date.txt',
+);
+
+Future<void> loadWhatsAppUpToDate() async {
+  try {
+    initialWhatsAppUpToDate = await (await _upToDateFile()).exists();
+  } catch (_) {}
+}
+
+class WhatsAppUpToDateNotifier extends Notifier<bool> {
   @override
-  Future<bool> build() async {
-    try {
-      return await (await _file()).exists();
-    } catch (_) {
-      return false;
-    }
-  }
+  bool build() => initialWhatsAppUpToDate;
 
   Future<void> confirm() async {
-    state = const AsyncData(true);
+    state = true;
     try {
-      await (await _file()).writeAsString('yes', flush: true);
+      await (await _upToDateFile()).writeAsString('yes', flush: true);
     } catch (_) {}
   }
 }
 
 final whatsAppUpToDateProvider =
-    AsyncNotifierProvider<WhatsAppUpToDateNotifier, bool>(
+    NotifierProvider<WhatsAppUpToDateNotifier, bool>(
       WhatsAppUpToDateNotifier.new,
     );
 
@@ -63,37 +66,40 @@ String get soundMinWhatsApp => Platform.isIOS
     ? WhatsAppStickerRules.soundMinIosVersion
     : WhatsAppStickerRules.soundMinAndroidVersion;
 
-/// What happens to a sticker's sound in WhatsApp, and a way to update
-/// WhatsApp when it's too old to play it.
+/// Only when there's something to act on: the sound couldn't be made, or
+/// WhatsApp may be too old to play it. Nothing otherwise (or while Peel is
+/// still checking), so an up-to-date WhatsApp never sees a note.
+/// [top] is the space above it when it shows.
 class StickerSoundNote extends ConsumerWidget {
-  const StickerSoundNote({super.key, required this.record});
+  const StickerSoundNote({super.key, required this.record, this.top = 14});
 
   final StickerRecord record;
+  final double top;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final old = whatsAppTooOldForSound(ref.watch(whatsAppStatusProvider).value);
-    final update = UpdateWhatsAppLink(pair: PeelPairs.butter);
-    // iPhone can't check the version, so it asks once.
-    final upToDate = ref.watch(whatsAppUpToDateProvider).value ?? false;
-    final (text, action) = switch ((record.soundFile, old)) {
-      (_, final v?) => (
-        'Your WhatsApp ($v) is too old to play sticker sounds. Update it to '
-            '$soundMinWhatsApp or later, then tap the sticker to hear it.',
-        update,
-      ),
+    final status = ref.watch(whatsAppStatusProvider);
+    final old = whatsAppTooOldForSound(status.value);
+    final upToDate = ref.watch(whatsAppUpToDateProvider);
+    final (String, Widget?)? note = switch ((record.soundFile, old)) {
       (null, _) => (
         'This phone can’t add the sound, so the sticker goes in without it.',
         null,
       ),
+      (_, final v?) => (
+        'Your WhatsApp ($v) is too old to play sticker sounds. Update it to '
+            '$soundMinWhatsApp or later, then tap the sticker to hear it.',
+        const UpdateWhatsAppButton(),
+      ),
+      // iPhone can't check the version, so it asks, once.
       _ when Platform.isIOS && !upToDate => (
-        'The sound goes in too. Tap the sticker in WhatsApp to hear it. It '
-            'needs WhatsApp $soundMinWhatsApp or later.',
+        'Sticker sounds need WhatsApp $soundMinWhatsApp or later.',
         Wrap(
-          spacing: 16,
-          runSpacing: 4,
+          spacing: 14,
+          runSpacing: 8,
+          crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            update,
+            const UpdateWhatsAppButton(),
             _TextAction(
               label: 'Mine’s up to date',
               pair: PeelPairs.butter,
@@ -103,47 +109,45 @@ class StickerSoundNote extends ConsumerWidget {
           ],
         ),
       ),
-      _ => (
-        'The sound goes in too. Tap the sticker in WhatsApp to hear it.',
-        null,
-      ),
+      _ => null,
     };
-    return PeelNote(
-      pair: PeelPairs.butter,
-      icon: Icons.volume_up_rounded,
-      text: text,
-      action: action,
+    if (note == null) return const SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsets.only(top: top),
+      child: PeelNote(
+        pair: PeelPairs.butter,
+        icon: Icons.volume_up_rounded,
+        text: note.$1,
+        action: note.$2,
+      ),
     );
   }
 }
 
-/// "Update WhatsApp", opening its page in the Play Store or App Store.
-class UpdateWhatsAppLink extends ConsumerWidget {
-  const UpdateWhatsAppLink({super.key, required this.pair});
-
-  final InkPair pair;
+/// A filled button that opens WhatsApp's page in the App Store or Google
+/// Play, to update it. The arrow-out icon says it leaves Peel.
+class UpdateWhatsAppButton extends ConsumerWidget {
+  const UpdateWhatsAppButton({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Semantics(
-      button: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: () => ref.read(bridgeProvider).openStore(),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                'Update WhatsApp',
-                style: PeelType.caption(color: pair.ink)
-                    .copyWith(fontSize: 14, fontWeight: FontWeight.w800),
-              ),
-              const SizedBox(width: 4),
-              Icon(Icons.north_east_rounded, size: 16, color: pair.ink),
-            ],
-          ),
+    final pair = PeelPairs.butter;
+    return FilledButton.icon(
+      onPressed: () => ref.read(bridgeProvider).openStore(),
+      iconAlignment: IconAlignment.end,
+      icon: const Icon(Icons.open_in_new_rounded, size: 16),
+      label: Text(
+        Platform.isIOS ? 'Update in App Store' : 'Update on Google Play',
+      ),
+      style: FilledButton.styleFrom(
+        backgroundColor: pair.ink,
+        foregroundColor: pair.fill,
+        minimumSize: const Size(0, 40),
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        shape: const StadiumBorder(),
+        textStyle: PeelType.caption().copyWith(
+          fontSize: 14,
+          fontWeight: FontWeight.w800,
         ),
       ),
     );

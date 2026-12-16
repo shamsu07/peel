@@ -99,10 +99,7 @@ class _ReadyScreenState extends ConsumerState<ReadyScreen> {
                               'Tagged so it shows up in search',
                             ],
                           ),
-                          if (record.hasSound) ...[
-                            const SizedBox(height: 14),
-                            StickerSoundNote(record: record),
-                          ],
+                          if (record.hasSound) StickerSoundNote(record: record),
                         ],
                       ),
                     ),

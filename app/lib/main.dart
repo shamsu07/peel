@@ -6,6 +6,7 @@ import 'package:google_fonts/google_fonts.dart';
 
 import 'app.dart';
 import 'core/appearance.dart';
+import 'features/export/sound_note.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -19,6 +20,7 @@ Future<void> main() async {
   GoogleFonts.config.allowRuntimeFetching = false;
   LicenseRegistry.addLicense(_fontLicenses);
   await loadAppearance();
+  await loadWhatsAppUpToDate();
   runApp(const ProviderScope(child: PeelApp()));
 }
 
