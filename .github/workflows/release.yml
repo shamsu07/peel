@@ -89,7 +89,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" --generate-notes --title "Peel $GITHUB_REF_NAME" \
+          # Notes from docs/releases/<tag>.md (this step runs in app/) when there
+          # is one, else GitHub's list of changes.
+          notes=(--generate-notes)
+          if [ -f "../docs/releases/$GITHUB_REF_NAME.md" ]; then
+            notes=(--notes-file "../docs/releases/$GITHUB_REF_NAME.md")
+          fi
+          gh release create "$GITHUB_REF_NAME" "${notes[@]}" --title "Peel $GITHUB_REF_NAME" \
             "$RUNNER_TEMP/peel.apk#Android app (arm64)" \
             "$RUNNER_TEMP/peel-${GITHUB_REF_NAME}.aab" \
             "$RUNNER_TEMP/peel-${GITHUB_REF_NAME}-symbols.tar.gz"
