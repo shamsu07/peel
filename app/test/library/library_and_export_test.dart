@@ -87,6 +87,42 @@ void main() {
     });
   });
 
+  test('a sound whose recording was cleared plays from the sticker video', () {
+    const sound = StickerSound(
+      origin: SoundOrigin.recording,
+      path: '/nowhere/voice_1.m4a',
+      startMs: 400,
+      durationMs: 3000,
+    );
+    final r = StickerRecord(
+      id: 'x',
+      kind: StickerKind.still,
+      source: StickerSource.photo,
+      createdAt: DateTime(2026),
+      webpFile: 'x.webp',
+      previewFile: 'x.png',
+      sound: sound,
+      handoffVideo: 'x.mp4',
+    );
+    expect(library.soundSource(r), (
+      path: library.file('x.mp4').path,
+      startMs: 0,
+      durationMs: 3000,
+    ));
+
+    final kept = File('${tmp.path}/voice_2.m4a')..writeAsBytesSync([1]);
+    final withFile = r.copyWith(
+      sound: StickerSound(
+        origin: SoundOrigin.recording,
+        path: kept.path,
+        startMs: 400,
+        durationMs: 3000,
+      ),
+    );
+    expect(library.soundSource(withFile)?.path, kept.path);
+    expect(library.soundSource(withFile)?.startMs, 400);
+  });
+
   group('exporter', () {
     const channel = MethodChannel('peel/whatsapp');
     final messenger =

@@ -127,12 +127,11 @@ class LibraryStore {
   ({String path, int startMs, int durationMs})? soundSource(StickerRecord r) {
     final sound = r.sound;
     if (sound == null) return null;
-    if (sound.path != null) {
-      return (
-        path: sound.path!,
-        startMs: sound.startMs,
-        durationMs: sound.durationMs,
-      );
+    // The original is in temp storage, which is cleared after an hour (and
+    // an app update can move it), so fall back to the sticker's own video.
+    final kept = sound.path == null ? null : _existing(sound.path!);
+    if (kept != null) {
+      return (path: kept, startMs: sound.startMs, durationMs: sound.durationMs);
     }
     if (r.handoffVideo != null) {
       return (
@@ -142,6 +141,14 @@ class LibraryStore {
       );
     }
     return null;
+  }
+
+  /// [path] if it's there, or the same file in the library (iPhone moves
+  /// the app's folder on updates, so stored full paths go stale).
+  String? _existing(String path) {
+    if (File(path).existsSync()) return path;
+    final moved = file(path.split('/').last);
+    return moved.existsSync() ? moved.path : null;
   }
 
   Future<StickerRecord> update(StickerRecord record) async {
