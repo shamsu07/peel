@@ -160,6 +160,12 @@ abstract class PeelNativeApi {
   @async
   String exportHandoffVideo(HandoffJob job);
 
+  /// Writes the sound of the video at [videoPath] (its first [maxMs]) to an
+  /// M4A file at [outPath], so it can be played and trimmed without the
+  /// video. Returns its length in ms, or 0 when the video has no sound.
+  @async
+  int extractAudio(String videoPath, String outPath, int maxMs);
+
   /// Encodes [durationMs] of the sound in the file at [path] (an audio file,
   /// or a video's sound track) from [startMs] as mono 48 kHz Opus at about
   /// 32 kbps. Null when the file has no sound or the phone has no Opus

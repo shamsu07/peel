@@ -68,8 +68,10 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final (id, icon, label) in const [
+              ('trim', Icons.content_cut_rounded, 'Trim the sound'),
               ('record', Icons.mic_rounded, 'Record again'),
               ('file', Icons.music_note_rounded, 'Pick a file'),
+              ('video', Icons.movie_rounded, 'Use a video’s sound'),
               ('remove', Icons.delete_rounded, 'Remove sound'),
             ])
               ListTile(
@@ -86,10 +88,14 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
     );
     if (!mounted) return;
     switch (choice) {
+      case 'trim':
+        await _addSound(draft);
       case 'record':
         await _addSound(draft, start: SoundStart.record);
       case 'file':
         await _addSound(draft, start: SoundStart.file);
+      case 'video':
+        await _addSound(draft, start: SoundStart.video);
       case 'remove':
         ref
             .read(photoDraftProvider.notifier)
@@ -307,6 +313,7 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
                           icon: switch (draft.sound?.origin) {
                             null => Icons.volume_up_rounded,
                             SoundOrigin.recording => Icons.mic_rounded,
+                            SoundOrigin.video => Icons.movie_rounded,
                             _ => Icons.music_note_rounded,
                           },
                           badge: draft.sound == null

@@ -640,6 +640,12 @@ interface PeelNativeApi {
   /** Returns the written MP4 path. */
   suspend fun exportHandoffVideo(job: HandoffJob): String
   /**
+   * Writes the sound of the video at [videoPath] (its first [maxMs]) to an
+   * M4A file at [outPath], so it can be played and trimmed without the
+   * video. Returns its length in ms, or 0 when the video has no sound.
+   */
+  suspend fun extractAudio(videoPath: String, outPath: String, maxMs: Long): Long
+  /**
    * Encodes [durationMs] of the sound in the file at [path] (an audio file,
    * or a video's sound track) from [startMs] as mono 48 kHz Opus at about
    * 32 kbps. Null when the file has no sound or the phone has no Opus
@@ -783,6 +789,27 @@ interface PeelNativeApi {
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
                 listOf(api.exportHandoffVideo(jobArg))
+              } catch (exception: Throwable) {
+                MessagesPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.peel_native.PeelNativeApi.extractAudio$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { message, reply ->
+            val args = message as List<Any?>
+            val videoPathArg = args[0] as String
+            val outPathArg = args[1] as String
+            val maxMsArg = args[2] as Long
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.extractAudio(videoPathArg, outPathArg, maxMsArg))
               } catch (exception: Throwable) {
                 MessagesPigeonUtils.wrapError(exception)
               }

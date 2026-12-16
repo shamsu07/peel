@@ -3,7 +3,9 @@ import '../sticker_engine/sticker_check.dart';
 enum StickerSource { photo, video }
 
 /// Where a sticker's sound came from.
-enum SoundOrigin { recording, file, original }
+/// Where a sound came from: the mic, an audio file, the sound of another
+/// video, or the sticker's own video.
+enum SoundOrigin { recording, file, video, original }
 
 /// The sound attached to a sticker (spec P0-3).
 class StickerSound {

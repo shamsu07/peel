@@ -619,6 +619,10 @@ protocol PeelNativeApi {
   func extractFrames(job: FrameJob) async throws -> Int64
   /// Returns the written MP4 path.
   func exportHandoffVideo(job: HandoffJob) async throws -> String
+  /// Writes the sound of the video at [videoPath] (its first [maxMs]) to an
+  /// M4A file at [outPath], so it can be played and trimmed without the
+  /// video. Returns its length in ms, or 0 when the video has no sound.
+  func extractAudio(videoPath: String, outPath: String, maxMs: Int64) async throws -> Int64
   /// Encodes [durationMs] of the sound in the file at [path] (an audio file,
   /// or a video's sound track) from [startMs] as mono 48 kHz Opus at about
   /// 32 kbps. Null when the file has no sound or the phone has no Opus
@@ -753,6 +757,28 @@ class PeelNativeApiSetup {
       }
     } else {
       exportHandoffVideoChannel.setMessageHandler(nil)
+    }
+    /// Writes the sound of the video at [videoPath] (its first [maxMs]) to an
+    /// M4A file at [outPath], so it can be played and trimmed without the
+    /// video. Returns its length in ms, or 0 when the video has no sound.
+    let extractAudioChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.peel_native.PeelNativeApi.extractAudio\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      extractAudioChannel.setMessageHandler { message, reply in
+        let args = message as! [Any?]
+        let videoPathArg = args[0] as! String
+        let outPathArg = args[1] as! String
+        let maxMsArg = args[2] as! Int64
+        Task { @MainActor in
+          do {
+            let result = try await api.extractAudio(videoPath: videoPathArg, outPath: outPathArg, maxMs: maxMsArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      extractAudioChannel.setMessageHandler(nil)
     }
     /// Encodes [durationMs] of the sound in the file at [path] (an audio file,
     /// or a video's sound track) from [startMs] as mono 48 kHz Opus at about

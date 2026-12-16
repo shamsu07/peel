@@ -70,8 +70,9 @@ Future<StickerRecord> savePhotoSticker({
   return record;
 }
 
-/// Copies a recording or picked audio file into the library so it outlives
-/// the picker's temporary folder.
+/// Copies a recording, picked audio file or a video's sound (already taken
+/// out as a small audio file) into the library so it outlives the
+/// temporary folder.
 Future<StickerSound?> _keepSound(
   StickerSound? sound,
   LibraryStore library,

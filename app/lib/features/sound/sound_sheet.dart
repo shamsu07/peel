@@ -2,13 +2,18 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:just_audio/just_audio.dart';
 
+import '../../app_state.dart';
 import '../../core/audio.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:record/record.dart';
+
+import 'sound_trimmer.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
@@ -18,15 +23,19 @@ import '../../library/sticker_record.dart';
 
 const _maxMs = 10000;
 
+/// How the sheet opens: asking, or straight into recording, the file
+/// picker or the video picker (for "Record again", "Pick a file" and
+/// "Use a video's sound").
+enum SoundStart { choose, record, file, video }
+
 /// "Add a sound." (canvas: Add sound / Recording). Returns the chosen sound.
+///
+/// Every sound, recorded or picked, ends in the trimmer, where the user
+/// picks the part to use. Pass [current] to trim a chosen sound again.
 ///
 /// [clipLengthMs] is set for video stickers: a file's part starts out as
 /// long as the clip. Recordings can run to 10 s either way; the video editor
 /// fits the clip to the sound.
-/// How the sheet opens: asking, or straight into recording or the file
-/// picker (for "Record again" and "Pick a file").
-enum SoundStart { choose, record, file }
-
 Future<StickerSound?> showSoundSheet(
   BuildContext context, {
   StickerSound? current,
@@ -34,29 +43,40 @@ Future<StickerSound?> showSoundSheet(
   SoundStart start = SoundStart.choose,
 }) => showPeelSheet<StickerSound>(
   context,
-  (_) => _SoundSheet(clipLengthMs: clipLengthMs, start: start),
+  (_) =>
+      _SoundSheet(current: current, clipLengthMs: clipLengthMs, start: start),
 );
 
-enum _Mode { choose, ready, recording, paused, recorded, file }
+enum _Mode { choose, ready, recording, paused, trim }
 
-class _SoundSheet extends StatefulWidget {
-  const _SoundSheet({this.clipLengthMs, this.start = SoundStart.choose});
+/// Where the sound being trimmed came from.
+enum _Source { recording, file, video }
 
+class _SoundSheet extends ConsumerStatefulWidget {
+  const _SoundSheet({
+    this.current,
+    this.clipLengthMs,
+    this.start = SoundStart.choose,
+  });
+
+  final StickerSound? current;
   final int? clipLengthMs;
   final SoundStart start;
 
   @override
-  State<_SoundSheet> createState() => _SoundSheetState();
+  ConsumerState<_SoundSheet> createState() => _SoundSheetState();
 }
 
-class _SoundSheetState extends State<_SoundSheet> {
+class _SoundSheetState extends ConsumerState<_SoundSheet> {
   final _recorder = AudioRecorder();
   final _player = AudioPlayer();
   _Mode _mode = _Mode.choose;
   String? _message;
 
+  /// What's happening while the sheet waits, e.g. getting a video's sound.
+  String? _working;
+
   // Recording.
-  String? _recordingPath;
   final _levels = <double>[];
   StreamSubscription<Amplitude>? _ampSub;
   Timer? _timer;
@@ -69,7 +89,8 @@ class _SoundSheetState extends State<_SoundSheet> {
 
   int get _limitMs => _maxMs;
 
-  // File.
+  // The sound being trimmed: a recording, an audio file or a video.
+  _Source _source = _Source.recording;
   String? _filePath;
   String? _fileName;
   int _fileMs = 0;
@@ -95,18 +116,98 @@ class _SoundSheetState extends State<_SoundSheet> {
         });
       }
     });
-    _posSub = _player.positionStream.listen((p) {
-      if (mounted && _playing) setState(() => _playedMs = p.inMilliseconds);
-    });
+    // Often enough for the trimmer's line to glide, not jump.
+    _posSub = _player
+        .createPositionStream(
+          minPeriod: const Duration(milliseconds: 16),
+          maxPeriod: const Duration(milliseconds: 50),
+        )
+        .listen((p) {
+          if (mounted && _playing) setState(() => _playedMs = p.inMilliseconds);
+        });
     switch (widget.start) {
       case SoundStart.record:
         _mode = _Mode.ready;
         WidgetsBinding.instance.addPostFrameCallback((_) => _getReady());
       case SoundStart.file:
         WidgetsBinding.instance.addPostFrameCallback((_) => _pickFile());
+      case SoundStart.video:
+        WidgetsBinding.instance.addPostFrameCallback((_) => _pickVideo());
       case SoundStart.choose:
-        break;
+        final current = widget.current;
+        if (current?.path != null && current!.origin != SoundOrigin.original) {
+          WidgetsBinding.instance.addPostFrameCallback(
+            (_) => _openCurrent(current),
+          );
+        }
     }
+  }
+
+  /// Opens a chosen sound in the trimmer again, as it was set.
+  Future<void> _openCurrent(StickerSound sound) async {
+    try {
+      final d = await _player.setFilePath(sound.path!);
+      final ms = d?.inMilliseconds ?? 0;
+      if (ms < 300) throw StateError('too short');
+      if (!mounted) return;
+      final source = switch (sound.origin) {
+        SoundOrigin.recording => _Source.recording,
+        SoundOrigin.video => _Source.video,
+        _ => _Source.file,
+      };
+      _toTrim(
+        source: source,
+        path: sound.path!,
+        name: sound.label ?? _defaultName(source),
+        totalMs: ms,
+        startMs: sound.startMs,
+        lengthMs: sound.durationMs,
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _message = 'That sound isn’t on this phone any more. Record or pick it again.',
+        );
+      }
+    }
+  }
+
+  static String _defaultName(_Source source) => switch (source) {
+    _Source.recording => 'Your voice',
+    _Source.video => 'Sound from a video',
+    _Source.file => 'Your sound',
+  };
+
+  /// Shows the trimmer for a sound [totalMs] long. The part is kept inside
+  /// the sound and between 0.5 and 10 s (or the whole sound, if shorter).
+  void _toTrim({
+    required _Source source,
+    required String path,
+    required String name,
+    required int totalMs,
+    required int startMs,
+    required int lengthMs,
+  }) {
+    final (start, length) = fitPart(
+      totalMs: totalMs,
+      startMs: startMs,
+      lengthMs: lengthMs,
+    );
+    setState(() {
+      _source = source;
+      _filePath = path;
+      _fileName = name;
+      _fileMs = totalMs;
+      _startMs = start;
+      _lengthMs = length;
+      _playedMs = 0;
+      _mode = _Mode.trim;
+      _message = null;
+    });
+  }
+
+  Future<void> _stopPlayback() async {
+    if (_playing) await _player.stop();
   }
 
   @override
@@ -158,7 +259,6 @@ class _SoundSheetState extends State<_SoundSheet> {
         const RecordConfig(encoder: AudioEncoder.aacLc),
         path: path,
       );
-      _recordingPath = path;
     } catch (_) {
       if (mounted) {
         setState(() {
@@ -255,22 +355,37 @@ class _SoundSheetState extends State<_SoundSheet> {
     await useSpeakerForPlayback();
     if (!mounted) return;
     final ms = math.min(_clock.elapsedMilliseconds, _limitMs);
-    setState(() {
-      _busy = false;
-      if (path == null || ms < 300) {
+    if (path == null || ms < 300) {
+      setState(() {
+        _busy = false;
         _mode = _Mode.ready;
         _recordedMs = 0;
         _levels.clear();
         _message = 'That was too short. Tap Start and talk a little longer.';
-        return;
-      }
-      _recordedMs = ms;
-      _recordingPath = path;
-      _mode = _Mode.recorded;
-    });
+      });
+      return;
+    }
+    // The file's own length is exact; the stopwatch is close.
+    var total = ms;
+    try {
+      final d = await _player.setFilePath(path);
+      if (d != null && d.inMilliseconds >= 300) total = d.inMilliseconds;
+    } catch (_) {}
+    if (!mounted) return;
+    _busy = false;
+    _recordedMs = total;
+    _toTrim(
+      source: _Source.recording,
+      path: path,
+      name: 'Your voice',
+      totalMs: total,
+      startMs: 0,
+      lengthMs: total,
+    );
   }
 
   Future<void> _pickFile() async {
+    await _stopPlayback();
     final files = await FilePicker.pickFiles(type: FileType.audio);
     final file = files.singleOrNull;
     if (file?.path == null || !mounted) return;
@@ -278,17 +393,86 @@ class _SoundSheetState extends State<_SoundSheet> {
       final d = await _player.setFilePath(file!.path!);
       final ms = d?.inMilliseconds ?? 0;
       if (ms < 300) throw StateError('too short');
-      setState(() {
-        _filePath = file.path;
-        _fileName = file.name;
-        _fileMs = ms;
-        _startMs = 0;
-        _lengthMs = math.min(widget.clipLengthMs ?? 3000, ms);
-        _mode = _Mode.file;
-        _message = null;
-      });
+      if (!mounted) return;
+      _levels.clear();
+      _toTrim(
+        source: _Source.file,
+        path: file.path!,
+        name: file.name,
+        totalMs: ms,
+        startMs: 0,
+        lengthMs: widget.clipLengthMs ?? 3000,
+      );
     } catch (_) {
       setState(() => _message = 'That file can’t be played. Try another one.');
+    }
+  }
+
+  /// Takes the sound of a video from the phone's gallery. The part starts
+  /// out as long as the clip being made (or the whole sound, up to 10 s).
+  Future<void> _pickVideo() async {
+    await _stopPlayback();
+    final XFile? picked;
+    try {
+      picked = await ImagePicker().pickVideo(source: ImageSource.gallery);
+    } catch (_) {
+      if (mounted) {
+        setState(
+          () => _message =
+              'Couldn’t open your videos. Check Peel can see them in Settings.',
+        );
+      }
+      return;
+    }
+    if (picked == null || !mounted) return;
+    setState(() {
+      _working = 'Getting the sound from your video…';
+      _message = null;
+    });
+    // Only the sound is kept: playing, trimming and saving then never open
+    // the video itself, which can be large.
+    final dir = await getTemporaryDirectory();
+    final out =
+        '${dir.path}/voice_video_${DateTime.now().microsecondsSinceEpoch}.m4a';
+    try {
+      final native = ref.read(nativeProvider);
+      final info = await native.videoInfo(picked.path);
+      final ms = info.hasAudio
+          ? await native.extractAudio(picked.path, out, videoSoundMaxMs)
+          : 0;
+      if (!mounted) return;
+      if (ms <= 0) {
+        setState(() {
+          _working = null;
+          _message =
+              'That video has no sound. Pick one you can hear something in.';
+        });
+        return;
+      }
+      if (ms < 300) throw StateError('too short');
+      // The file's own length, as the player sees it, is what's trimmed.
+      final d = await _player.setFilePath(out);
+      final total = math.min(d?.inMilliseconds ?? ms, ms);
+      if (!mounted) return;
+      _levels.clear();
+      _working = null;
+      _toTrim(
+        source: _Source.video,
+        path: out,
+        name: info.durationMs > videoSoundMaxMs
+            ? 'Sound from a video (first 10 min)'
+            : 'Sound from a video',
+        totalMs: total,
+        startMs: 0,
+        lengthMs: widget.clipLengthMs ?? _maxMs,
+      );
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _working = null;
+          _message = 'Couldn’t get that video’s sound. Try another one.';
+        });
+      }
     }
   }
 
@@ -301,10 +485,15 @@ class _SoundSheetState extends State<_SoundSheet> {
     try {
       await useSpeakerForPlayback();
       await _player.setFilePath(path);
+      // Never past the end: a file's reported length can be a little long.
+      final end = _fileMs > 0
+          ? math.min(startMs + lengthMs, _fileMs)
+          : startMs + lengthMs;
       await _player.setClip(
         start: Duration(milliseconds: startMs),
-        end: Duration(milliseconds: startMs + lengthMs),
+        end: Duration(milliseconds: end),
       );
+      setState(() => _playedMs = 0);
       _player.play();
     } catch (_) {
       if (mounted) {
@@ -319,11 +508,8 @@ class _SoundSheetState extends State<_SoundSheet> {
   Widget build(BuildContext context) {
     return switch (_mode) {
       _Mode.choose => _choose(),
-      _Mode.ready ||
-      _Mode.recording ||
-      _Mode.paused ||
-      _Mode.recorded => _recordingView(),
-      _Mode.file => _fileView(),
+      _Mode.ready || _Mode.recording || _Mode.paused => _recordingView(),
+      _Mode.trim => _trimView(),
     };
   }
 
@@ -342,7 +528,7 @@ class _SoundSheetState extends State<_SoundSheet> {
                   icon: Icons.mic_rounded,
                   title: 'Record',
                   caption: 'Your voice',
-                  onTap: _getReady,
+                  onTap: _working == null ? _getReady : () {},
                 ),
               ),
               const SizedBox(width: 12),
@@ -352,12 +538,23 @@ class _SoundSheetState extends State<_SoundSheet> {
                   icon: Icons.music_note_rounded,
                   title: 'Audio file',
                   caption: 'From your phone',
-                  onTap: _pickFile,
+                  onTap: _working == null ? _pickFile : () {},
                 ),
               ),
             ],
           ),
-          if (_message != null) ...[
+          const SizedBox(height: 12),
+          _SourceButton(
+            pair: PeelPairs.mint,
+            icon: Icons.movie_rounded,
+            title: 'From a video',
+            caption: 'Use the sound of any video you have',
+            onTap: _working == null ? _pickVideo : () {},
+          ),
+          if (_working != null) ...[
+            const SizedBox(height: 12),
+            _Working(text: _working!),
+          ] else if (_message != null) ...[
             const SizedBox(height: 12),
             PeelNote(text: _message!, pair: PeelPairs.butter),
           ],
@@ -543,55 +740,17 @@ class _SoundSheetState extends State<_SoundSheet> {
                   onTap: _busy ? null : _stopRecording,
                 ),
               ],
-            )
-          else
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _RoundControl(
-                  label: 'Record again',
-                  icon: Icons.mic_rounded,
-                  onTap: _getReady,
-                ),
-                _RoundControl(
-                  big: true,
-                  label: _playing ? 'Stop' : 'Play',
-                  onTap: () => _play(_recordingPath!, 0, _recordedMs),
-                  child: Icon(
-                    _playing ? Icons.stop_rounded : Icons.play_arrow_rounded,
-                    color: PeelColors.surface,
-                    size: 40,
-                  ),
-                ),
-                // Keeps the big button centred.
-                const SizedBox(width: 64),
-              ],
             ),
           if (_message != null && ready) ...[
             const SizedBox(height: 12),
             PeelNote(text: _message!, pair: PeelPairs.butter),
           ],
           const SizedBox(height: 14),
-          if (_mode == _Mode.recorded)
-            PrimaryPillButton(
-              label: 'Use this sound',
-              onPressed: () => _use(
-                StickerSound(
-                  origin: SoundOrigin.recording,
-                  path: _recordingPath,
-                  startMs: 0,
-                  durationMs: _recordedMs,
-                  label: 'Your voice',
-                ),
-              ),
-            )
-          else
-            Text(
-              'Tip: keep it short and loud. It plays when friends tap the sticker.',
-              textAlign: TextAlign.center,
-              style: PeelType.caption(),
-            ),
+          Text(
+            'Tip: keep it short and loud. It plays when friends tap the sticker.',
+            textAlign: TextAlign.center,
+            style: PeelType.caption(),
+          ),
         ],
       ),
     );
@@ -607,33 +766,46 @@ class _SoundSheetState extends State<_SoundSheet> {
 
   int _filledBars(int limit) => (_recordedMs / limit * 30).round();
 
-  /// While recording, bars fill as you speak; while playing back, they
-  /// light up as the sound plays.
-  bool _barLit(int i, int limit) {
-    if (_mode == _Mode.recorded && _playing && _recordedMs > 0) {
-      return i < (_playedMs / _recordedMs * _filledBars(limit)).round();
-    }
-    return i < _filledBars(limit);
-  }
+  /// Bars fill as you speak.
+  bool _barLit(int i, int limit) => i < _filledBars(limit);
 
-  Widget _fileView() {
-    final maxStart = math.max(0, _fileMs - _lengthMs);
-    // A video's clip length is one of the choices, so the sound can match it.
-    final lengths = {
-      2000,
-      3000,
-      5000,
-      10000,
-      ?widget.clipLengthMs,
-    }.where((l) => l <= _fileMs).toList()..sort();
+  Widget _trimView() {
+    final recording = _source == _Source.recording;
+    // Shortcuts: the clip's length (so the sound matches it), a few common
+    // lengths, and the whole sound when it's 10 s or less.
+    final lengths =
+        {
+              2000,
+              3000,
+              5000,
+              10000,
+              ?widget.clipLengthMs,
+              if (_fileMs <= _maxMs) _fileMs,
+            }
+            .where((l) => l <= _fileMs && l <= _maxMs && l >= _minPartMs)
+            .toList()
+          ..sort();
+    final (title, icon, pair) = switch (_source) {
+      _Source.recording => (
+        'Trim your sound.',
+        Icons.mic_rounded,
+        PeelPairs.bubblegum,
+      ),
+      _Source.video => ('Pick the part.', Icons.movie_rounded, PeelPairs.mint),
+      _Source.file => (
+        'Pick the part.',
+        Icons.music_note_rounded,
+        PeelPairs.sky,
+      ),
+    };
     return PeelSheet(
-      title: 'Add a sound.',
-      subtitle: 'Pick the part you want.',
+      title: title,
+      subtitle: 'Drag the ends to trim. Drag the middle to move it.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Container(
-            padding: const EdgeInsets.all(14),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
             decoration: ShapeDecoration(
               color: PeelColors.paper,
               shape: RoundedSuperellipseBorder(
@@ -645,6 +817,16 @@ class _SoundSheetState extends State<_SoundSheet> {
               children: [
                 Row(
                   children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: pair.fill,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(icon, size: 16, color: pair.ink),
+                    ),
+                    const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         _fileName ?? '',
@@ -657,11 +839,19 @@ class _SoundSheetState extends State<_SoundSheet> {
                       ),
                     ),
                     TextButton(
-                      onPressed: _pickFile,
-                      child: const Text('Change'),
+                      onPressed: switch (_source) {
+                        _Source.recording => () async {
+                          await _stopPlayback();
+                          await _getReady();
+                        },
+                        _Source.video => _pickVideo,
+                        _Source.file => _pickFile,
+                      },
+                      child: Text(recording ? 'Record again' : 'Change'),
                     ),
                   ],
                 ),
+                const SizedBox(height: 8),
                 Row(
                   children: [
                     IconButton.filled(
@@ -678,49 +868,36 @@ class _SoundSheetState extends State<_SoundSheet> {
                         color: PeelColors.surface,
                       ),
                     ),
+                    const SizedBox(width: 10),
                     Expanded(
-                      child: Slider(
-                        value: _startMs.toDouble().clamp(
-                          0,
-                          maxStart.toDouble(),
-                        ),
-                        max: math.max(1, maxStart).toDouble(),
-                        activeColor: PeelColors.ink,
-                        inactiveColor: PeelColors.hairline,
-                        label: _range(),
-                        semanticFormatterCallback: (_) => _range(),
-                        onChanged: maxStart == 0
-                            ? null
-                            : (v) => setState(() => _startMs = v.round()),
+                      child: SoundTrimmer(
+                        totalMs: _fileMs,
+                        startMs: _startMs,
+                        lengthMs: _lengthMs,
+                        minMs: _minPartMs,
+                        maxMs: _maxMs,
+                        levels: recording ? _levels : const [],
+                        playheadMs: _playing ? _startMs + _playedMs : null,
+                        onDragStart: _stopPlayback,
+                        onChanged: (start, length) => setState(() {
+                          _startMs = start;
+                          _lengthMs = length;
+                        }),
                       ),
-                    ),
-                  ],
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      'Slide to pick the best part',
-                      style: PeelType.caption(),
-                    ),
-                    Text(
-                      _range(),
-                      style: PeelType.caption(color: PeelColors.ink)
-                          .copyWith(fontWeight: FontWeight.w700),
                     ),
                   ],
                 ),
               ],
             ),
           ),
-          if (lengths.isNotEmpty) ...[
+          if (lengths.length > 1) ...[
             const SizedBox(height: 14),
             Wrap(
               crossAxisAlignment: WrapCrossAlignment.center,
               runSpacing: 6,
               children: [
                 Text(
-                  'How long',
+                  'Make it',
                   style: PeelType.caption().copyWith(
                     fontSize: 14,
                     fontWeight: FontWeight.w600,
@@ -730,9 +907,11 @@ class _SoundSheetState extends State<_SoundSheet> {
                 for (final l in lengths) ...[
                   ChoiceChip(
                     label: Text(
-                      l % 1000 == 0
-                          ? '${l ~/ 1000} s'
-                          : '${(l / 1000).toStringAsFixed(1)} s',
+                      l == widget.clipLengthMs
+                          ? 'Clip ${_secondsLabel(l)}'
+                          : l == _fileMs
+                          ? 'All ${_secondsLabel(l)}'
+                          : _secondsLabel(l),
                     ),
                     selected: _lengthMs == l,
                     showCheckmark: false,
@@ -743,44 +922,113 @@ class _SoundSheetState extends State<_SoundSheet> {
                           : PeelColors.ink,
                       fontWeight: FontWeight.w700,
                     ),
-                    onSelected: (_) => setState(() {
-                      _lengthMs = l;
-                      _startMs = math.min(_startMs, math.max(0, _fileMs - l));
-                    }),
+                    onSelected: (_) async {
+                      await _stopPlayback();
+                      final (start, length) = fitPart(
+                        totalMs: _fileMs,
+                        startMs: _startMs,
+                        lengthMs: l,
+                      );
+                      setState(() {
+                        _startMs = start;
+                        _lengthMs = length;
+                      });
+                    },
                   ),
                   const SizedBox(width: 6),
                 ],
               ],
             ),
           ],
+          if (_working != null) ...[
+            const SizedBox(height: 12),
+            _Working(text: _working!),
+          ] else if (_message != null) ...[
+            const SizedBox(height: 12),
+            PeelNote(text: _message!, pair: PeelPairs.butter),
+          ],
           const SizedBox(height: 14),
-          Text(
-            'Use sounds you’re allowed to share.',
-            style: PeelType.caption(),
-          ),
-          const SizedBox(height: 12),
+          if (!recording) ...[
+            Text(
+              'Use sounds you’re allowed to share.',
+              style: PeelType.caption(),
+            ),
+            const SizedBox(height: 12),
+          ],
           PrimaryPillButton(
             label: 'Use this sound',
-            onPressed: () => _use(
-              StickerSound(
-                origin: SoundOrigin.file,
-                path: _filePath,
-                startMs: _startMs,
-                durationMs: _lengthMs,
-                label: _fileName,
-              ),
-            ),
+            onPressed: _working != null
+                ? null
+                : () async {
+                    await _stopPlayback();
+                    _use(
+                      StickerSound(
+                        origin: switch (_source) {
+                          _Source.recording => SoundOrigin.recording,
+                          _Source.video => SoundOrigin.video,
+                          _Source.file => SoundOrigin.file,
+                        },
+                        path: _filePath,
+                        startMs: _startMs,
+                        durationMs: _lengthMs,
+                        label: _fileName,
+                      ),
+                    );
+                  },
           ),
         ],
       ),
     );
   }
+}
 
-  String _range() {
-    String f(int ms) =>
-        '${ms ~/ 60000}:${((ms ~/ 1000) % 60).toString().padLeft(2, '0')}';
-    return '${f(_startMs)} – ${f(_startMs + _lengthMs)}';
+/// The shortest part a sound can be trimmed to.
+const _minPartMs = 500;
+
+/// How much of a video's sound is taken: its first 10 minutes.
+const videoSoundMaxMs = 10 * 60 * 1000;
+
+/// A spinner and what Peel is doing.
+class _Working extends StatelessWidget {
+  const _Working({required this.text});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        SizedBox.square(
+          dimension: 18,
+          child: CircularProgressIndicator(
+            strokeWidth: 2.5,
+            color: PeelColors.ink,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(text, style: PeelType.body(color: PeelColors.ink)),
+        ),
+      ],
+    );
   }
+}
+
+String _secondsLabel(int ms) =>
+    ms % 1000 == 0 ? '${ms ~/ 1000} s' : '${(ms / 1000).toStringAsFixed(1)} s';
+
+/// Keeps a part of a sound [totalMs] long inside it, and between 0.5 s and
+/// 10 s long (or the whole sound, when that's shorter than 0.5 s).
+(int, int) fitPart({
+  required int totalMs,
+  required int startMs,
+  required int lengthMs,
+}) {
+  final total = math.max(1, totalMs);
+  final length = lengthMs
+      .clamp(math.min(_minPartMs, total), math.min(_maxMs, total))
+      .toInt();
+  return (startMs.clamp(0, total - length).toInt(), length);
 }
 
 class _SourceButton extends StatelessWidget {

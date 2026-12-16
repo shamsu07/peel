@@ -296,6 +296,38 @@ public class PeelNativePlugin: NSObject, FlutterPlugin, PeelNativeApi {
     return job.outPath
   }
 
+  func extractAudio(videoPath: String, outPath: String, maxMs: Int64) async throws -> Int64 {
+    let asset = AVURLAsset(url: URL(fileURLWithPath: videoPath))
+    guard let source = try await asset.loadTracks(withMediaType: .audio).first else { return 0 }
+    let range = try await source.load(.timeRange)
+    let take = CMTimeMinimum(range.duration, CMTime(value: maxMs, timescale: 1000))
+    guard take > .zero else { return 0 }
+    let composition = AVMutableComposition()
+    guard
+      let track = composition.addMutableTrack(
+        withMediaType: .audio, preferredTrackID: kCMPersistentTrackID_Invalid)
+    else { throw PeelNativeError.message("No audio track") }
+    try track.insertTimeRange(CMTimeRange(start: range.start, duration: take), of: source, at: .zero)
+
+    let out = URL(fileURLWithPath: outPath)
+    // Copying the sound as it is is quickest; other formats are re-encoded.
+    for preset in [AVAssetExportPresetPassthrough, AVAssetExportPresetAppleM4A] {
+      try? FileManager.default.removeItem(at: out)
+      guard let export = AVAssetExportSession(asset: composition, presetName: preset) else {
+        continue
+      }
+      export.outputURL = out
+      export.outputFileType = .m4a
+      await export.export()
+      if export.status == .completed {
+        let written = try await AVURLAsset(url: out).load(.duration)
+        return Int64((written.seconds * 1000).rounded())
+      }
+    }
+    try? FileManager.default.removeItem(at: out)
+    throw PeelNativeError.message("Couldn’t read the video’s sound")
+  }
+
   // MARK: Clipboard
 
   func encodeStickerSound(path: String, startMs: Int64, durationMs: Int64) async throws -> OpusClip? {

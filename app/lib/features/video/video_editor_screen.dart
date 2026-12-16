@@ -220,9 +220,12 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
     _seeking = false;
   }
 
+  /// Asks for a new sound, or with [edit] opens the current one in the
+  /// trimmer again.
   Future<void> _newSound(
     VideoDraft d, {
     SoundStart start = SoundStart.choose,
+    bool edit = false,
   }) async {
     // Silence the preview while the sound sheet is open, so a recording
     // doesn't pick up the clip's own sound.
@@ -232,6 +235,7 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
     if (!mounted) return;
     final sound = await showSoundSheet(
       context,
+      current: edit ? d.newSound : null,
       clipLengthMs: d.lengthMs,
       start: start,
     );
@@ -438,7 +442,15 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
                   _SoundPanel(
                     draft: d,
                     onRecordAgain: () => _newSound(d, start: SoundStart.record),
-                    onPickFile: () => _newSound(d, start: SoundStart.file),
+                    onTrim: () => _newSound(d, edit: true),
+                    onPickFile: () => _newSound(
+                      d,
+                      start: switch (d.newSound?.origin) {
+                        SoundOrigin.file => SoundStart.file,
+                        SoundOrigin.video => SoundStart.video,
+                        _ => SoundStart.choose,
+                      },
+                    ),
                     onFitChanged: (fit) => _update(
                       (d) => fit
                           ? d.fittedToSound()
@@ -459,7 +471,9 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
               child: PrimaryPillButton(
                 label: 'Save sticker',
                 onPressed: () {
+                  // Both the clip and your sound stop while it's made.
                   _player?.pause();
+                  _voice.pause();
                   context.push(Routes.making);
                 },
               ),
@@ -951,12 +965,16 @@ class _SoundPanel extends StatelessWidget {
   const _SoundPanel({
     required this.draft,
     required this.onRecordAgain,
+    required this.onTrim,
     required this.onPickFile,
     required this.onFitChanged,
   });
 
   final VideoDraft draft;
   final VoidCallback onRecordAgain;
+
+  /// Opens your sound in the trimmer again.
+  final VoidCallback onTrim;
   final VoidCallback onPickFile;
   final ValueChanged<bool> onFitChanged;
 
@@ -990,9 +1008,11 @@ class _SoundPanel extends StatelessWidget {
       ),
       VideoSoundMode.replace => (
         PeelPairs.bubblegum,
-        newSound?.origin == SoundOrigin.recording
-            ? Icons.mic_rounded
-            : Icons.music_note_rounded,
+        switch (newSound?.origin) {
+          SoundOrigin.recording => Icons.mic_rounded,
+          SoundOrigin.video => Icons.movie_rounded,
+          _ => Icons.music_note_rounded,
+        },
         newSound?.label ?? 'Your sound',
         '${_s(draft.soundMs)}, plays in step with the preview',
       ),
@@ -1037,6 +1057,21 @@ class _SoundPanel extends StatelessWidget {
                   ],
                 ),
               ),
+              if (draft.soundMode == VideoSoundMode.replace && newSound != null)
+                TextButton.icon(
+                  onPressed: onTrim,
+                  style: TextButton.styleFrom(
+                    foregroundColor: pair.ink,
+                    backgroundColor: pair.fill,
+                    shape: const StadiumBorder(),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  icon: const Icon(Icons.content_cut_rounded, size: 16),
+                  label: const Text(
+                    'Trim',
+                    style: TextStyle(fontWeight: FontWeight.w800),
+                  ),
+                ),
             ],
           ),
           if (draft.soundMode == VideoSoundMode.replace &&
@@ -1062,12 +1097,18 @@ class _SoundPanel extends StatelessWidget {
                 const SizedBox(width: 8),
                 Expanded(
                   child: SecondaryPillButton(
-                    label: newSound?.origin == SoundOrigin.file
-                        ? 'Pick another'
-                        : 'Pick a file',
+                    label: switch (newSound?.origin) {
+                      SoundOrigin.file || SoundOrigin.video => 'Pick another',
+                      _ => 'Pick a sound',
+                    },
                     background: pair.fill,
                     foreground: pair.ink,
-                    leading: const Icon(Icons.music_note_rounded, size: 18),
+                    leading: Icon(
+                      newSound?.origin == SoundOrigin.video
+                          ? Icons.movie_rounded
+                          : Icons.music_note_rounded,
+                      size: 18,
+                    ),
                     onPressed: onPickFile,
                   ),
                 ),

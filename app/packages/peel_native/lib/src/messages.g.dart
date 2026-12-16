@@ -692,6 +692,27 @@ class PeelNativeApi {
     return pigeonVar_replyValue! as String;
   }
 
+  /// Writes the sound of the video at [videoPath] (its first [maxMs]) to an
+  /// M4A file at [outPath], so it can be played and trimmed without the
+  /// video. Returns its length in ms, or 0 when the video has no sound.
+  Future<int> extractAudio(String videoPath, String outPath, int maxMs) async {
+    final pigeonVar_channelName = 'dev.flutter.pigeon.peel_native.PeelNativeApi.extractAudio$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[videoPath, outPath, maxMs]);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    final Object? pigeonVar_replyValue = _extractReplyValueOrThrow(
+        pigeonVar_replyList,
+        pigeonVar_channelName,
+        isNullValid: false,
+    )
+    ;
+    return pigeonVar_replyValue! as int;
+  }
+
   /// Encodes [durationMs] of the sound in the file at [path] (an audio file,
   /// or a video's sound track) from [startMs] as mono 48 kHz Opus at about
   /// 32 kbps. Null when the file has no sound or the phone has no Opus

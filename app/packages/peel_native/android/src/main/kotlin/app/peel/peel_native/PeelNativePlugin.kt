@@ -46,6 +46,9 @@ class PeelNativePlugin : FlutterPlugin, PeelNativeApi {
     override suspend fun exportHandoffVideo(job: HandoffJob): String =
         HandoffExporter.export(context, job)
 
+    override suspend fun extractAudio(videoPath: String, outPath: String, maxMs: Long): Long =
+        HandoffExporter.extractAudio(context, videoPath, outPath, maxMs)
+
     override suspend fun encodeStickerSound(path: String, startMs: Long, durationMs: Long): OpusClip? =
         withContext(Dispatchers.Default) { StickerSoundEncoder.encode(path, startMs, durationMs) }
 

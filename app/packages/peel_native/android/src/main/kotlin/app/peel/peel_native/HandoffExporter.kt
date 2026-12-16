@@ -63,6 +63,78 @@ object HandoffExporter {
         }
     }
 
+    /**
+     * Writes the first [maxMs] of a video's sound to an AAC file at
+     * [outPath]. Returns its length in ms, or 0 when the video has no sound.
+     */
+    suspend fun extractAudio(
+        context: Context,
+        videoPath: String,
+        outPath: String,
+        maxMs: Long,
+    ): Long {
+        if (!hasAudio(videoPath)) return 0
+        return withContext(Dispatchers.Main) {
+            File(outPath).delete()
+            val item = MediaItem.Builder()
+                .setUri(Uri.fromFile(File(videoPath)))
+                .setClippingConfiguration(
+                    MediaItem.ClippingConfiguration.Builder().setEndPositionMs(maxMs).build()
+                )
+                .build()
+            val edited = EditedMediaItem.Builder(item).setRemoveVideo(true).build()
+            suspendCancellableCoroutine { cont ->
+                val transformer = Transformer.Builder(context)
+                    .setAudioMimeType(MimeTypes.AUDIO_AAC)
+                    .addListener(object : Transformer.Listener {
+                        override fun onCompleted(composition: Composition, exportResult: ExportResult) {
+                            if (cont.isActive) cont.resume(durationOf(outPath))
+                        }
+
+                        override fun onError(
+                            composition: Composition,
+                            exportResult: ExportResult,
+                            exportException: ExportException,
+                        ) {
+                            File(outPath).delete()
+                            if (cont.isActive) cont.resumeWithException(exportException)
+                        }
+                    })
+                    .build()
+                transformer.start(edited, outPath)
+                cont.invokeOnCancellation { transformer.cancel() }
+            }
+        }
+    }
+
+    private fun hasAudio(path: String): Boolean {
+        val extractor = android.media.MediaExtractor()
+        return try {
+            extractor.setDataSource(path)
+            (0 until extractor.trackCount).any {
+                extractor.getTrackFormat(it)
+                    .getString(android.media.MediaFormat.KEY_MIME)?.startsWith("audio/") == true
+            }
+        } catch (e: Exception) {
+            false
+        } finally {
+            extractor.release()
+        }
+    }
+
+    private fun durationOf(path: String): Long {
+        val retriever = android.media.MediaMetadataRetriever()
+        return try {
+            retriever.setDataSource(path)
+            retriever.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull() ?: 0L
+        } catch (e: Exception) {
+            0L
+        } finally {
+            retriever.release()
+        }
+    }
+
     private fun buildComposition(job: HandoffJob): Composition {
         val square = Presentation.createForWidthAndHeight(
             SIZE, SIZE, Presentation.LAYOUT_SCALE_TO_FIT_WITH_CROP,
@@ -123,7 +195,9 @@ object HandoffExporter {
                 .setUri(Uri.fromFile(File(audioPath)))
                 .setClippingConfiguration(clip)
                 .build()
-            sequences.add(EditedMediaItemSequence.withAudioFrom(listOf(EditedMediaItem.Builder(audio).build())))
+            // The sound can come from another video: keep only its audio.
+            val edited = EditedMediaItem.Builder(audio).setRemoveVideo(true).build()
+            sequences.add(EditedMediaItemSequence.withAudioFrom(listOf(edited)))
         }
         return Composition.Builder(sequences).build()
     }
