@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12+ puts an icon on the launch screen, inside a circle. Peel
+     leaves it blank: the app sticks its wordmark on from the first frame
+     instead (lib/features/launch/peel_launch.dart). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <solid android:color="@android:color/transparent" />
+</shape>

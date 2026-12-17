@@ -5,8 +5,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 import 'app.dart';
+import 'app_state.dart';
 import 'core/appearance.dart';
 import 'features/export/sound_note.dart';
+import 'features/launch/peel_launch.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -21,7 +23,20 @@ Future<void> main() async {
   LicenseRegistry.addLicense(_fontLicenses);
   await loadAppearance();
   await loadWhatsAppUpToDate();
-  runApp(const ProviderScope(child: PeelApp()));
+  // The launch peel sits above the app so the app loads underneath it and
+  // it plays once, on a cold start.
+  runApp(
+    ProviderScope(
+      child: PeelLaunch(
+        // Home shows the library: load it while the wordmark holds.
+        waitFor: (context) => ProviderScope.containerOf(
+          context,
+          listen: false,
+        ).read(libraryProvider.future),
+        child: const PeelApp(),
+      ),
+    ),
+  );
 }
 
 Stream<LicenseEntry> _fontLicenses() async* {

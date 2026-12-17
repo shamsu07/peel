@@ -11,7 +11,11 @@ abstract final class PeelColors {
 
   /// The app background: the warm off-white of a sticker sheet's backing
   /// paper, or the graphite of the app icon in dark mode.
-  static Color get paper =>
+  static Color get paper => paperOf(dark: dark);
+
+  /// [paper] for a given mode, e.g. to match the system launch screen,
+  /// which follows the phone's setting rather than the app's.
+  static Color paperOf({required bool dark}) =>
       dark ? const Color(0xFF17171C) : const Color(0xFFF1EEE9);
 
   /// Cards and sheets.
