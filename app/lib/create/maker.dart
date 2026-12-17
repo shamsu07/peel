@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:peel_native/peel_native.dart';
 
@@ -31,7 +32,7 @@ Future<StickerRecord> savePhotoSticker({
   final preview = await pngFromRgba(rgba, size, size);
   final tray = await trayPngFromRgba(rgba, size);
 
-  final sound = await _keepSound(draft.sound, library);
+  final sound = await keepSound(draft.sound, library);
   var record = await library.add(
     webp: encoded.bytes,
     previewPng: preview,
@@ -73,7 +74,8 @@ Future<StickerRecord> savePhotoSticker({
 /// Copies a recording, picked audio file or a video's sound (already taken
 /// out as a small audio file) into the library so it outlives the
 /// temporary folder.
-Future<StickerSound?> _keepSound(
+@visibleForTesting
+Future<StickerSound?> keepSound(
   StickerSound? sound,
   LibraryStore library,
 ) async {
@@ -81,6 +83,9 @@ Future<StickerSound?> _keepSound(
   if (sound == null || path == null) return sound;
   final ext = path.contains('.') ? path.split('.').last : 'm4a';
   final kept = library.newPath(ext);
+  // The first sticker on a phone can arrive here before the library
+  // folder exists.
+  await library.root.create(recursive: true);
   await File(path).copy(kept);
   return StickerSound(
     origin: sound.origin,
@@ -224,7 +229,7 @@ class VideoMaking {
         throw StateError('Sticker failed WhatsApp checks: ${check.problems}');
       }
 
-      final sound = await _keepSound(draft.sound, library);
+      final sound = await keepSound(draft.sound, library);
       var record = await library.add(
         webp: result.bytes,
         previewPng: preview,
