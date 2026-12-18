@@ -8,6 +8,7 @@ import 'package:peel/features/lab/synthetic_clip.dart';
 import 'package:peel/sticker_engine/compressor.dart';
 import 'package:peel/sticker_engine/sticker_check.dart';
 import 'package:peel/sticker_engine/sticker_sound.dart';
+import 'package:peel/sticker_engine/webp_encoder.dart';
 import 'package:peel/whatsapp/pack_store.dart';
 import 'package:peel/whatsapp/whatsapp_bridge.dart';
 
@@ -21,9 +22,16 @@ Uint8List fakeTrayPng() {
   return b.toBytes();
 }
 
+/// One plain encode: the full quality search made the 31-sticker test take
+/// over 30 s on a busy Mac.
 Uint8List stillSticker(int variant) {
   final clip = SyntheticClip(duration: Duration.zero, detailed: false);
-  return StaticCompressor().compress(clip.render(variant * 300), 512).bytes;
+  return const WebpEncoder().encodeStatic(
+    clip.render(variant * 300),
+    512,
+    512,
+    const EncodeSettings(quality: 60),
+  );
 }
 
 Future<Uint8List> movingSticker() async => (await AnimatedCompressor().compress(
