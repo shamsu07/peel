@@ -5,7 +5,7 @@
 /// website's APK is built with `--dart-define=PEEL_UPDATES=website`, which
 /// turns this on. Other builds leave the check out entirely.
 ///
-/// The check fetches one small file, /version.json, at most once a day. It
+/// The check fetches one small file, /version.json, at most once an hour. It
 /// sends nothing about the person or their stickers.
 library;
 
@@ -22,7 +22,11 @@ import 'build_info.dart';
 const checksForUpdates = String.fromEnvironment('PEEL_UPDATES') == 'website';
 
 final _feed = Uri.parse('https://www.peelsticker.fun/version.json');
-const _checkEvery = Duration(hours: 20);
+
+/// How long a saved answer is trusted. Short, because a saved "nothing new"
+/// hides a new release until it runs out: at 20 h, phones that checked just
+/// before 1.2.0 came out didn't offer it all day.
+const checkEvery = Duration(hours: 1);
 
 /// A newer version than this one, and where to download it.
 class AvailableUpdate {
@@ -66,27 +70,44 @@ AvailableUpdate? parseFeed(String body, {String current = appVersion}) {
 }
 
 /// The newest version, if it's newer than this one. Null when there's none,
-/// when this build doesn't check, or when the phone is offline.
+/// when this build doesn't check, or when the phone is offline and has never
+/// checked.
 final updateProvider = FutureProvider<AvailableUpdate?>((ref) async {
   if (!checksForUpdates || !Platform.isAndroid) return null;
   try {
     final dir = await getApplicationSupportDirectory();
-    final cache = File('${dir.path}/update_check.json');
-    String? body;
-    if (await cache.exists()) {
-      final age = DateTime.now().difference(await cache.lastModified());
-      if (age < _checkEvery) body = await cache.readAsString();
-    }
-    if (body == null) {
-      body = await _fetch();
-      if (body == null) return null;
-      await cache.writeAsString(body);
-    }
-    return parseFeed(body);
+    final body = await readFeed(
+      saved: File('${dir.path}/update_check.json'),
+      fetch: _fetch,
+    );
+    return body == null ? null : parseFeed(body);
   } catch (_) {
     return null;
   }
 });
+
+/// The contents of version.json: the [saved] copy if it was saved less than
+/// [checkEvery] ago, otherwise a fresh one from [fetch], which is then saved.
+/// When the fetch fails (offline), the saved copy of any age. Null if there
+/// is neither. A saved copy dated in the future (the clock was moved back)
+/// counts as old.
+Future<String?> readFeed({
+  required File saved,
+  required Future<String?> Function() fetch,
+  DateTime? now,
+}) async {
+  final hasSaved = await saved.exists();
+  if (hasSaved) {
+    final age = (now ?? DateTime.now()).difference(await saved.lastModified());
+    if (!age.isNegative && age < checkEvery) return saved.readAsString();
+  }
+  final fresh = await fetch();
+  if (fresh != null) {
+    await saved.writeAsString(fresh, flush: true);
+    return fresh;
+  }
+  return hasSaved ? saved.readAsString() : null;
+}
 
 Future<String?> _fetch() async {
   final client = HttpClient()
