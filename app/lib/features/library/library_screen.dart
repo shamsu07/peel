@@ -241,6 +241,10 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         : all.where(_filter.includes).toList();
     final waiting = visible.where((r) => !r.sentToWhatsApp).toList();
     final mixed = waiting.isNotEmpty && waiting.length != visible.length;
+    // Leave space to browse on short screens and at accessibility sizes.
+    final inline =
+        MediaQuery.sizeOf(context).height < 480 ||
+        MediaQuery.textScalerOf(context).scale(16) > 24;
     final pending = _viewingPacks || waiting.isEmpty
         ? null
         : PendingStickersAction(
@@ -248,11 +252,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
             showDot: mixed,
             sending: _sending,
             send: () => _sendNew(waiting),
+            // Above the stickers, it must not push them off the screen.
+            compact: inline,
           );
-    // Leave space to browse on short screens and at accessibility sizes.
-    final inline =
-        MediaQuery.sizeOf(context).height < 480 ||
-        MediaQuery.textScalerOf(context).scale(16) > 24;
     final single = all.length == 1;
     final groups = _byDate(visible);
     final insets = MediaQuery.paddingOf(context);

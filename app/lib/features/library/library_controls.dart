@@ -332,6 +332,7 @@ class PendingStickersAction extends StatelessWidget {
     required this.showDot,
     required this.sending,
     required this.send,
+    this.compact = false,
   });
 
   final List<StickerRecord> waiting;
@@ -339,12 +340,20 @@ class PendingStickersAction extends StatelessWidget {
   final bool sending;
   final VoidCallback send;
 
+  /// One line of action and no previews, for large text on small screens,
+  /// where it sits above the stickers instead of below them.
+  final bool compact;
+
   @override
   Widget build(BuildContext context) {
     final busy = sending && ModalRoute.isCurrentOf(context) == true;
     final count = waiting.length;
     final status = '$count sticker${count == 1 ? '' : 's'} not added yet';
-    final action = busy ? 'Preparing…' : 'Add to WhatsApp';
+    final action = busy
+        ? 'Preparing…'
+        : compact
+        ? 'Add $count to WhatsApp'
+        : 'Add to WhatsApp';
     final green = PeelColors.dark
         ? const Color(0xff7fe6a7)
         : const Color(0xff096640);
@@ -371,7 +380,19 @@ class PendingStickersAction extends StatelessWidget {
                   final previews = waiting.take(3).toList();
                   return Row(
                     children: [
-                      if (box.maxWidth >= 120 + 166 * scale) ...[
+                      if (compact) ...[
+                        if (showDot) ...[
+                          Icon(Icons.circle, size: 8, color: pendingDotColor),
+                          const SizedBox(width: 8),
+                        ],
+                        Expanded(
+                          child: Text(
+                            action,
+                            style: PeelType.button(color: green)
+                                .copyWith(fontSize: 16),
+                          ),
+                        ),
+                      ] else if (box.maxWidth >= 120 + 166 * scale) ...[
                         SizedBox(
                           width: 44 + 20.0 * (previews.length - 1),
                           height: 44,
@@ -393,39 +414,40 @@ class PendingStickersAction extends StatelessWidget {
                         ),
                         const SizedBox(width: 12),
                       ],
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                if (showDot) ...[
-                                  Icon(
-                                    Icons.circle,
-                                    size: 8,
-                                    color: pendingDotColor,
-                                  ),
-                                  const SizedBox(width: 6),
-                                ],
-                                Flexible(
-                                  child: Text(
-                                    status,
-                                    style: PeelType.caption(
-                                      color: PeelColors.mutedStrong,
+                      if (!compact)
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  if (showDot) ...[
+                                    Icon(
+                                      Icons.circle,
+                                      size: 8,
+                                      color: pendingDotColor,
+                                    ),
+                                    const SizedBox(width: 6),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                      status,
+                                      style: PeelType.caption(
+                                        color: PeelColors.mutedStrong,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              action,
-                              style: PeelType.button(color: green)
-                                  .copyWith(fontSize: 16),
-                            ),
-                          ],
+                                ],
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                action,
+                                style: PeelType.button(color: green)
+                                    .copyWith(fontSize: 16),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
                       if (busy)
                         SizedBox.square(
                           dimension: 20,
