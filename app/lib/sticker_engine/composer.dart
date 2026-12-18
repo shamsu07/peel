@@ -105,6 +105,34 @@ class PhotoComposition {
     );
   }
 
+  /// Zooms to [zoom], keeping what's under [focal] (preview pixels, on a
+  /// preview [previewSide] wide) under it, as a pinch does.
+  PhotoComposition zoomAround(
+    double zoom,
+    ui.Offset focal,
+    double previewSide,
+  ) {
+    final next = zoom.clamp(1.0, maxZoom);
+    if (next == this.zoom || previewSide <= 0) return this;
+    // The focal point measured from the preview's centre.
+    final f = focal - ui.Offset(previewSide / 2, previewSide / 2);
+    if (usesCutout) {
+      // The subject scales about its own centre, which sits at pan.
+      final centre = pan * previewSide;
+      final moved = f - (f - centre) * (next / this.zoom);
+      return copyWith(zoom: next, pan: moved / previewSide);
+    }
+    // The visible square of the photo shrinks around the focal point.
+    final w = original.width.toDouble();
+    final h = original.height.toDouble();
+    final short = math.min(w, h);
+    final shift = f * ((short / this.zoom - short / next) / previewSide);
+    return copyWith(
+      zoom: next,
+      pan: pan + ui.Offset(shift.dx / w, shift.dy / h),
+    );
+  }
+
   void paint(ui.Canvas canvas, ui.Size size, {bool cachedCaption = true}) {
     final k = size.width / WhatsAppStickerRules.canvasPx;
     final edge = WhatsAppStickerRules.recommendedOutlinePx * k;

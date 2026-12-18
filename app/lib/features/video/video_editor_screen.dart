@@ -14,6 +14,7 @@ import '../../app_state.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/routing/routes.dart';
+import '../../core/widgets/framing_gestures.dart';
 import '../../core/widgets/peel_segmented.dart';
 import '../../core/widgets/pill_buttons.dart';
 import '../../create/drafts.dart';
@@ -412,29 +413,13 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
             const SizedBox(height: 12),
             ValueListenableBuilder<VideoPlayerValue>(
               valueListenable: player ?? _noPlayer,
-              child: Row(
-                children: [
-                  for (final t in _thumbs)
-                    Expanded(
-                      child: t == null
-                          ? ColoredBox(color: PeelPairs.lilac.fill)
-                          : Image.memory(
-                              t,
-                              fit: BoxFit.cover,
-                              height: double.infinity,
-                              gaplessPlayback: true,
-                              excludeFromSemantics: true,
-                            ),
-                    ),
-                ],
-              ),
-              builder: (context, value, timeline) => SoundTrimmer(
+              builder: (context, value, _) => SoundTrimmer(
                 totalMs: d.info.durationMs,
                 startMs: d.startMs,
                 lengthMs: d.lengthMs,
                 minMs: _minMs,
                 maxMs: _maxMs,
-                timeline: timeline,
+                frames: _thumbs,
                 playheadMs: value.isInitialized
                     ? value.position.inMilliseconds
                     : null,
@@ -562,34 +547,35 @@ class _CropPreview extends StatefulWidget {
 
 class _CropPreviewState extends State<_CropPreview> {
   double get inner => widget.side - 12;
-  double _startSize = 1;
+
+  /// The crop as the fingers last left it. The screen only rebuilds once a
+  /// frame, so several moves can arrive before [draft] catches up.
+  SquareCrop? _live;
 
   VideoDraft get draft => widget.draft;
   VideoPlayerController? get player => widget.player;
 
-  /// Moves the square by a drag and/or zooms it, keeping it inside the frame.
-  void _apply(Offset delta, double? scale) {
-    final w = draft.info.width.toDouble();
-    final h = draft.info.height.toDouble();
-    final short = math.min(w, h);
-    final crop = draft.crop;
-    final size = scale == null
-        ? crop.size
-        : (_startSize / scale).clamp(_CropPreview.minSize, 1.0);
-    // Keep the centre where it was while zooming.
-    final cx = crop.left * w + crop.size * short / 2;
-    final cy = crop.top * h + crop.size * short / 2;
-    final px = inner / (short * size); // preview px per video px
-    final side = size * short;
-    final left = ((cx - side / 2) - delta.dx / px) / w;
-    final top = ((cy - side / 2) - delta.dy / px) / h;
-    widget.onPan(
-      SquareCrop(
-        left: left.clamp(0.0, math.max(0.0, 1 - side / w)),
-        top: top.clamp(0.0, math.max(0.0, 1 - side / h)),
-        size: size,
-      ),
+  @override
+  void didUpdateWidget(_CropPreview old) {
+    super.didUpdateWidget(old);
+    // Something else moved the crop mid-gesture: carry on from there.
+    if (_live != null && !identical(draft.crop, _live)) _live = draft.crop;
+  }
+
+  /// Moves the square with the fingers and zooms it around them, keeping it
+  /// inside the frame.
+  void _apply(Offset pan, double zoom, Offset focal) {
+    final next = framedCrop(
+      _live ?? draft.crop,
+      draft.info,
+      pan: pan,
+      zoom: zoom,
+      focal: focal,
+      previewSide: inner,
+      minSize: _CropPreview.minSize,
     );
+    _live = next;
+    widget.onPan(next);
   }
 
   @override
@@ -615,11 +601,10 @@ class _CropPreviewState extends State<_CropPreview> {
       ),
       child: ClipRSuperellipse(
         borderRadius: BorderRadius.circular(26),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onScaleStart: (_) => _startSize = draft.crop.size,
-          onScaleUpdate: (e) =>
-              _apply(e.focalPointDelta, e.pointerCount > 1 ? e.scale : null),
+        child: FramingGestures(
+          onStart: () => _live = draft.crop,
+          onUpdate: _apply,
+          onEnd: () => _live = null,
           onDoubleTap: widget.onReset,
           child: Stack(
             children: [

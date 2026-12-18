@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:peel_native/peel_native.dart';
@@ -216,6 +217,41 @@ SquareCrop centeredCrop(VideoInfo info) {
   final h = info.height.toDouble();
   final side = w < h ? w : h;
   return SquareCrop(left: (w - side) / 2 / w, top: (h - side) / 2 / h, size: 1);
+}
+
+/// [crop] after the fingers move it by [pan] and zoom it by [zoom] around
+/// [focal], on a preview [previewSide] wide (both in preview pixels). The
+/// video follows the fingers, and what's under them stays under them. The
+/// square stays inside the frame, between [minSize] of the short side and
+/// all of it.
+SquareCrop framedCrop(
+  SquareCrop crop,
+  VideoInfo info, {
+  required ui.Offset pan,
+  double zoom = 1,
+  ui.Offset focal = ui.Offset.zero,
+  required double previewSide,
+  double minSize = 0.4,
+}) {
+  final w = info.width.toDouble();
+  final h = info.height.toDouble();
+  final short = math.min(w, h);
+  if (short <= 0 || previewSide <= 0) return crop;
+  // In video pixels.
+  final from = crop.size * short;
+  var left = crop.left * w - pan.dx * from / previewSide;
+  var top = crop.top * h - pan.dy * from / previewSide;
+  final size = zoom == 1
+      ? crop.size
+      : (crop.size / zoom).clamp(minSize, 1.0).toDouble();
+  final to = size * short;
+  left += focal.dx * (from - to) / previewSide;
+  top += focal.dy * (from - to) / previewSide;
+  return SquareCrop(
+    left: (left / w).clamp(0.0, math.max(0.0, 1 - to / w)).toDouble(),
+    top: (top / h).clamp(0.0, math.max(0.0, 1 - to / h)).toDouble(),
+    size: size,
+  );
 }
 
 /// Keeps the original photo image alive while a draft uses it.

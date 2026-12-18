@@ -11,6 +11,7 @@ import '../../core/error_log.dart';
 import '../../core/design/typography.dart';
 import '../../core/routing/routes.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/framing_gestures.dart';
 import '../../core/widgets/peel_segmented.dart';
 import '../../core/widgets/pill_buttons.dart';
 import '../../core/widgets/tool_tile.dart';
@@ -380,22 +381,35 @@ class _Framing extends StatefulWidget {
 }
 
 class _FramingState extends State<_Framing> {
-  double _startZoom = 1;
+  /// The framing as the fingers last left it. The screen only rebuilds once
+  /// a frame, so several moves can arrive before [widget] catches up.
+  PhotoComposition? _live;
+
+  @override
+  void didUpdateWidget(_Framing old) {
+    super.didUpdateWidget(old);
+    // Something else changed the photo mid-gesture, such as a second finger
+    // on the cut-out switch: carry on from that.
+    if (_live != null && !identical(widget.composition, _live)) {
+      _live = widget.composition;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = widget.composition;
     return LayoutBuilder(
-      builder: (context, box) => GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onScaleStart: (_) => _startZoom = c.zoom,
-        onScaleUpdate: (e) {
-          var next = widget.composition.dragBy(e.focalPointDelta, box.maxWidth);
-          if (e.pointerCount > 1) {
-            next = next.copyWith(zoom: _startZoom * e.scale);
+      builder: (context, box) => FramingGestures(
+        onStart: () => _live = widget.composition,
+        onUpdate: (pan, zoom, focal) {
+          var next = (_live ?? widget.composition).dragBy(pan, box.maxWidth);
+          if (zoom != 1) {
+            next = next.zoomAround(next.zoom * zoom, focal, box.maxWidth);
           }
+          _live = next;
           widget.onChanged(next);
         },
+        onEnd: () => _live = null,
         onDoubleTap: widget.onReset,
         child: RepaintBoundary(
           child: CustomPaint(painter: _CompositionPainter(c)),

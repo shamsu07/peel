@@ -237,6 +237,52 @@ void main() {
     },
   );
 
+  testWidgets('framing follows slanted drags and pinches on a scrolling page', (
+    tester,
+  ) async {
+    final container = await openEditor(
+      tester,
+      const PhotoEditorScreen(),
+      compact: true,
+      cutout: true,
+    );
+    PhotoComposition c() => container.read(photoDraftProvider)!.composition;
+    final page = tester.state<ScrollableState>(
+      find
+          .descendant(
+            of: find.byType(SingleChildScrollView),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    // Small phone, large text: the page scrolls, so it competes for drags.
+    expect(page.position.maxScrollExtent, greaterThan(0));
+    final centre = tester.getCenter(find.byType(Checkerboard));
+
+    final finger = await tester.startGesture(centre);
+    await finger.moveBy(const Offset(2, 30));
+    await finger.moveBy(const Offset(40, 0));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(c().pan.dx, greaterThan(0));
+    expect(c().pan.dy, greaterThan(0));
+    expect(page.position.pixels, 0);
+
+    final a = await tester.startGesture(centre - const Offset(20, 0));
+    await a.moveBy(const Offset(0, 20));
+    final b = await tester.startGesture(centre + const Offset(20, 20));
+    for (var i = 0; i < 5; i++) {
+      await a.moveBy(const Offset(-6, 0));
+      await b.moveBy(const Offset(6, 0));
+    }
+    await a.up();
+    await b.up();
+    await tester.pumpAndSettle();
+    // 40 apart to 100 apart.
+    expect(c().zoom, closeTo(2.5, 0.05));
+    expect(page.position.pixels, 0);
+  });
+
   testWidgets('switching cut-out modes preserves framing until discard', (
     tester,
   ) async {

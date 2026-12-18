@@ -1,18 +1,25 @@
+import 'dart:async';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
-import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/gestures.dart';
+import 'package:flutter/scheduler.dart' show Ticker;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 
-/// Picks the part of a sound to use, like the video trimmer: drag the ends
-/// to trim, drag the middle to move the part, or tap the bar to move it
-/// there. A line follows the sound while it plays.
+/// Picks the part of a sound or video to use, the way the Photos app trims.
+///
+/// The strip shows the whole sound, with handles just outside the chosen
+/// part, so even a tiny part keeps two handles to hold. Drag a handle to
+/// trim, and rest on it for a moment to zoom the strip in around it for
+/// fine trimming; it zooms back out when you let go. Drag the middle to move
+/// the part, or tap the strip to move it there. A line follows playback.
 ///
 /// [levels] is the recording's loudness over time (0–1); without it the bar
-/// is a plain timeline.
+/// is a plain timeline. [frames] shows a video instead of bars.
 class SoundTrimmer extends StatefulWidget {
   const SoundTrimmer({
     super.key,
@@ -25,7 +32,7 @@ class SoundTrimmer extends StatefulWidget {
     this.onDragStart,
     this.levels = const [],
     this.playheadMs,
-    this.timeline,
+    this.frames,
   });
 
   final int totalMs;
@@ -39,8 +46,9 @@ class SoundTrimmer extends StatefulWidget {
   final VoidCallback? onDragStart;
   final List<double> levels;
 
-  /// Video thumbnails spanning the full duration, in place of the audio bars.
-  final Widget? timeline;
+  /// Video frames spread evenly over the whole video: frame i shows the
+  /// i-th of `frames.length` equal slices. Null entries are still loading.
+  final List<Uint8List?>? frames;
 
   /// Where playback is, from the start of the whole sound; null when quiet.
   final int? playheadMs;
@@ -51,42 +59,103 @@ class SoundTrimmer extends StatefulWidget {
 
 enum _Grab { start, end, part }
 
-class _SoundTrimmerState extends State<SoundTrimmer> {
+/// The stretch of the sound the strip shows, in ms.
+typedef _Window = ({double origin, double span});
+
+class _SoundTrimmerState extends State<SoundTrimmer>
+    with TickerProviderStateMixin {
   static const _grip = 22.0;
-  static const _windowMs = 20000;
   static const _height = 64.0;
+
+  /// The strip sits this far inside the frame's top and bottom, with these
+  /// rounded corners. The frame's opening follows the same corners.
+  static const _trackInset = 3.0;
+  static const _corner = 14.0;
+
+  /// How long a finger rests on a handle before the strip zooms in, and how
+  /// far it may wander meanwhile.
+  static const _dwell = Duration(milliseconds: 400);
+  static const _dwellSlop = 6.0;
+
+  /// Near the strip's ends a zoomed strip scrolls by itself.
+  static const _edgeZone = 24.0;
+
+  late final AnimationController _zoom;
+  late final Ticker _scroll;
+
+  /// The zoom runs from [_from] to [_to]; null is the whole sound.
+  _Window? _from;
+  _Window? _to;
+  bool _zoomed = false;
 
   _Grab? _grab;
   int _fromStart = 0;
   int _fromLength = 0;
-  double _dx = 0;
+  (int, int) _sent = (0, 0);
+
+  /// Where the grabbed edge would be if nothing held it back, in ms. It
+  /// follows the finger at the strip's current scale.
+  double _at = 0;
+  double _atStart = 0;
+  double _width = 0;
+  Timer? _dwellTimer;
+  double _dwellX = 0;
+  Duration _scrolledAt = Duration.zero;
 
   int get _total => math.max(1, widget.totalMs);
-  int? _dragOrigin;
-  int? _dragSpan;
-
-  // Zoom the time scale itself. Enlarging only the outline would suggest
-  // that a 0.5 s slice of a long video includes unrelated frames.
-  int _span(double width) {
-    final fit = (widget.lengthMs * width / (PeelSpace.minTouch * 3)).floor();
-    final normal = math.min(_windowMs, _total);
-    return math.max(widget.lengthMs, math.min(_dragSpan ?? normal, fit));
-  }
-
-  // Freeze the origin on touch-down. Follow the selection if it moves past
-  // the visible edge, then centre it again on release.
-  int _origin(int span) {
-    final start = widget.startMs;
-    final end = start + widget.lengthMs;
-    final centre = start + widget.lengthMs ~/ 2;
-    return (_dragOrigin ?? (centre - span ~/ 2)).clamp(
-      math.max(0, end - span),
-      math.min(start, _total - span),
-    );
-  }
-
   int get _min => math.min(widget.minMs, _total);
   int get _max => math.min(widget.maxMs, _total);
+
+  _Window get _whole => (origin: 0.0, span: _total.toDouble());
+
+  _Window get _window {
+    final a = _from ?? _whole;
+    final b = _to ?? _whole;
+    final v = Curves.easeOutCubic.transform(_zoom.value);
+    final total = _total.toDouble();
+    final span = (a.span + (b.span - a.span) * v).clamp(1.0, total);
+    final origin = (a.origin + (b.origin - a.origin) * v).clamp(
+      0.0,
+      total - span,
+    );
+    return (origin: origin, span: span);
+  }
+
+  static double _trackWidth(double width) => math.max(1.0, width - 2 * _grip);
+
+  @override
+  void initState() {
+    super.initState();
+    _zoom = AnimationController(vsync: this, value: 1)
+      ..addListener(_repaint)
+      ..addStatusListener(_zoomSettled);
+    _scroll = createTicker(_scrollTick);
+  }
+
+  @override
+  void dispose() {
+    _dwellTimer?.cancel();
+    _scroll.dispose();
+    _zoom.dispose();
+    super.dispose();
+  }
+
+  void _repaint() {
+    if (mounted) setState(() {});
+  }
+
+  void _zoomSettled(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    if (_to == null) _from = null;
+    _syncScroll();
+  }
+
+  void _animateZoom() {
+    _zoom.duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 220);
+    _zoom.forward(from: 0);
+  }
 
   /// Keeps a part inside the sound and between the shortest and longest.
   (int, int) _fit(int start, int length) {
@@ -116,39 +185,161 @@ class _SoundTrimmerState extends State<SoundTrimmer> {
     }
   }
 
-  void _begin(_Grab grab, double width) {
+  /// The part the current drag has made.
+  (int, int) _dragged(_Grab grab) =>
+      _moved(grab, _fromStart, _fromLength, (_at - _atStart).round());
+
+  void _begin(_Grab grab, double x, double width) {
+    // One handle at a time; a second finger elsewhere is ignored.
+    if (_grab != null) return;
     widget.onDragStart?.call();
-    setState(() {
-      _dragSpan = _span(width);
-      _dragOrigin = _origin(_dragSpan!);
-      _grab = grab;
-    });
+    setState(() => _grab = grab);
     _fromStart = widget.startMs;
     _fromLength = widget.lengthMs;
-    _dx = 0;
+    _sent = (_fromStart, _fromLength);
+    _at = _atStart = (grab == _Grab.end ? _fromStart + _fromLength : _fromStart)
+        .toDouble();
+    _width = width;
+    _dwellX = x;
+    _dwellTimer?.cancel();
+    _dwellTimer = Timer(_dwell, _zoomIn);
   }
 
-  /// Measured from where the drag began, so small moves add up exactly.
-  void _drag(double dx, double width) {
+  void _drag(_Grab grab, double dx, double x) {
+    if (_grab != grab) return;
+    final window = _window;
+    _at += dx * window.span / _trackWidth(_width);
+    // The edge stops at the ends of the strip rather than leaving it; a
+    // zoomed strip then slides along under it.
+    final last = window.origin + window.span;
+    final shown = grab == _Grab.part ? last - _fromLength : last;
+    if (shown >= window.origin) _at = _at.clamp(window.origin, shown);
+    if ((x - _dwellX).abs() > _dwellSlop) {
+      _dwellX = x;
+      if (!_zoomed) {
+        _dwellTimer?.cancel();
+        _dwellTimer = Timer(_dwell, _zoomIn);
+      }
+    }
+    _send();
+    _syncScroll();
+  }
+
+  void _send() {
     final grab = _grab;
     if (grab == null) return;
-    _dx += dx;
-    final ms = (_dx / width * _dragSpan!).round();
-    final (start, length) = _moved(grab, _fromStart, _fromLength, ms);
-    if (start != widget.startMs || length != widget.lengthMs) {
-      final limit = grab == _Grab.part
-          ? start == 0 || start + length == _total
-          : length == _min || length == _max;
-      if (limit) HapticFeedback.selectionClick();
-      widget.onChanged(start, length);
+    final part = _dragged(grab);
+    if (part == _sent) return;
+    _sent = part;
+    final (start, length) = part;
+    final limit = grab == _Grab.part
+        ? start == 0 || start + length == _total
+        : length == _min || length == _max;
+    if (limit) HapticFeedback.selectionClick();
+    widget.onChanged(start, length);
+  }
+
+  void _end(_Grab grab) {
+    if (_grab != grab) return;
+    _dwellTimer?.cancel();
+    _scroll.stop();
+    setState(() => _grab = null);
+    if (_zoomed) {
+      // Back out to the whole sound.
+      _zoomed = false;
+      _from = _window;
+      _to = null;
+      _animateZoom();
     }
   }
 
-  void _end() => setState(() {
-    _grab = null;
-    _dragOrigin = null;
-    _dragSpan = null;
-  });
+  /// The finger rested: zoom in so the chosen part fills much of the strip,
+  /// both handles in view. The grabbed edge stays where it is on screen when
+  /// the whole part still fits that way; otherwise the strip slides just
+  /// enough to fit it.
+  void _zoomIn() {
+    final grab = _grab;
+    if (grab == null || _zoomed || !mounted) return;
+    final total = _total.toDouble();
+    final (start, length) = _dragged(grab);
+    final end = start + length;
+    // Room for the part and some either side, but at least two seconds.
+    final span = math.max(length * 2.5, 2000.0);
+    if (span * 1.4 > total) return; // Already about as close as it gets.
+    final now = _window;
+    final anchor = switch (grab) {
+      _Grab.start => start.toDouble(),
+      _Grab.end => end.toDouble(),
+      _Grab.part => start + length / 2,
+    };
+    final at = ((anchor - now.origin) / now.span).clamp(0.0, 1.0);
+    // A little room beyond each end of the part. The part is at most 40% of
+    // the span, so the range below is never empty.
+    final room = span * 0.1;
+    final origin = (anchor - at * span)
+        .clamp(end + room - span, start - room)
+        .clamp(0.0, total - span);
+    HapticFeedback.selectionClick();
+    setState(() {
+      _zoomed = true;
+      _from = now;
+      _to = (origin: origin, span: span);
+    });
+    _animateZoom();
+  }
+
+  /// How hard the grabbed edge presses into an end of a zoomed strip: -1 to
+  /// 1, 0 when it isn't near one or the strip can't scroll that way.
+  double _push() {
+    final grab = _grab;
+    if (grab == null || !_zoomed || _zoom.isAnimating || _width <= 0) return 0;
+    final window = _window;
+    final tw = _trackWidth(_width);
+    double x(int ms) => _grip + (ms - window.origin) / window.span * tw;
+    final (start, length) = _dragged(grab);
+    final lo = x(grab == _Grab.end ? start + length : start);
+    final hi = x(grab == _Grab.start ? start : start + length);
+    final left = _grip + _edgeZone;
+    final right = _width - _grip - _edgeZone;
+    if (lo < left && window.origin > 0) {
+      return -((left - lo) / _edgeZone).clamp(0.0, 1.0);
+    }
+    if (hi > right && window.origin + window.span < _total) {
+      return ((hi - right) / _edgeZone).clamp(0.0, 1.0);
+    }
+    return 0;
+  }
+
+  void _syncScroll() {
+    final scroll = _push() != 0;
+    if (scroll && !_scroll.isActive) {
+      _scrolledAt = Duration.zero;
+      _scroll.start();
+    } else if (!scroll && _scroll.isActive) {
+      _scroll.stop();
+    }
+  }
+
+  void _scrollTick(Duration elapsed) {
+    final dt = ((elapsed - _scrolledAt).inMicroseconds / 1e6).clamp(0.0, 0.05);
+    _scrolledAt = elapsed;
+    final push = _push();
+    if (push == 0) {
+      _scroll.stop();
+      return;
+    }
+    final window = _window;
+    final origin = (window.origin + push * window.span * 0.8 * dt).clamp(
+      0.0,
+      _total - window.span,
+    );
+    final moved = origin - window.origin;
+    if (moved == 0) return;
+    setState(() => _from = _to = (origin: origin, span: window.span));
+    // The edge stays under the finger while the strip slides past.
+    _at += moved;
+    _send();
+  }
 
   void _jump(int at) {
     final (start, length) = _fit(at - widget.lengthMs ~/ 2, widget.lengthMs);
@@ -156,13 +347,13 @@ class _SoundTrimmerState extends State<SoundTrimmer> {
   }
 
   // Use the same clamping for spoken values, screen reader adjustments and
-  // gestures. The overview jumps further than a 100 ms precision nudge.
+  // gestures.
   Widget _adjustable({
     required _Grab grab,
     required String label,
     required Widget child,
-    int step = 100,
   }) {
+    const step = 100;
     final start = widget.startMs;
     final length = widget.lengthMs;
     final less = _moved(grab, start, length, -step);
@@ -188,95 +379,73 @@ class _SoundTrimmerState extends State<SoundTrimmer> {
     );
   }
 
-  /// A long soundtrack can be several minutes. Jump across it here while
-  /// keeping the main strip precise enough for sub-second edits.
-  Widget _overview(double width) {
-    void jump(double x) => _jump((x / width * _total).round());
-    final left = widget.startMs / _total * width;
-    final right = (widget.startMs + widget.lengthMs) / _total * width;
-    final indicator = math.max(6.0, right - left);
-    return _adjustable(
-      label:
-          'Jump through the full ${widget.timeline == null ? 'sound' : 'video'}',
-      grab: _Grab.part,
-      step: 5000,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapUp: (e) {
-          widget.onDragStart?.call();
-          jump(e.localPosition.dx);
-        },
-        onHorizontalDragStart: (e) {
-          widget.onDragStart?.call();
-          jump(e.localPosition.dx);
-        },
-        onHorizontalDragUpdate: (e) => jump(e.localPosition.dx),
-        child: SizedBox(
-          height: PeelSpace.minTouch,
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _track(left, right, widget.timeline),
-              Positioned(
-                left: ((left + right - indicator) / 2).clamp(
-                  0,
-                  width - indicator,
-                ),
-                width: indicator,
-                top: 0,
-                bottom: 0,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(color: PeelColors.ink, width: 3),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
+  /// Takes the touch as soon as it lands, so a scrolling page or sheet
+  /// around the trimmer can't take a slightly slanted drag.
+  Widget _dragTarget(_Grab grab, String label, double width) => _adjustable(
+    label: label,
+    grab: grab,
+    child: RawGestureDetector(
+      behavior: HitTestBehavior.opaque,
+      gestures: {
+        _EagerHorizontalDrag:
+            GestureRecognizerFactoryWithHandlers<_EagerHorizontalDrag>(
+              () => _EagerHorizontalDrag(debugOwner: this),
+              (r) => r
+                ..dragStartBehavior = DragStartBehavior.down
+                ..onStart = (e) {
+                  _begin(grab, e.globalPosition.dx, width);
+                }
+                ..onUpdate = (e) {
+                  _drag(grab, e.primaryDelta ?? 0, e.globalPosition.dx);
+                }
+                ..onEnd = (_) {
+                  _end(grab);
+                }
+                ..onCancel = () {
+                  _end(grab);
+                },
+            ),
+      },
+      child: const SizedBox.expand(),
+    ),
+  );
 
-  Widget _track(
-    double left,
-    double right,
-    Widget? timeline, {
-    int origin = 0,
-    int? span,
-  }) {
+  Widget _track(double from, double to, _Window window, double tw) {
     final ink = PeelColors.ink;
     final dim = PeelColors.paper.withValues(alpha: 0.72);
+    final frames = widget.frames;
     return ClipRSuperellipse(
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(_corner),
       child: ColoredBox(
         color: PeelColors.surface,
-        child: timeline == null
+        child: frames == null
             ? CustomPaint(
                 painter: _BarsPainter(
                   levels: widget.levels,
-                  origin: origin / _total,
-                  span: (span ?? _total) / _total,
+                  origin: window.origin / _total,
+                  span: window.span / _total,
                   lit: ink,
                   dim: ink.withValues(alpha: 0.22),
-                  fromX: left,
-                  toX: right,
+                  fromX: from,
+                  toX: to,
                 ),
               )
             : Stack(
                 fit: StackFit.expand,
                 children: [
-                  timeline,
+                  _filmstrip(frames, window, tw),
                   Positioned(
                     left: 0,
                     top: 0,
                     bottom: 0,
-                    width: left,
+                    width: from.clamp(0.0, tw),
                     child: ColoredBox(color: dim),
                   ),
-                  Positioned.fill(
-                    left: right,
+                  Positioned(
+                    left: to.clamp(0.0, tw),
+                    right: 0,
+                    top: 0,
+                    bottom: 0,
                     child: ColoredBox(color: dim),
                   ),
                 ],
@@ -285,128 +454,181 @@ class _SoundTrimmerState extends State<SoundTrimmer> {
     );
   }
 
-  Widget _dragTarget(_Grab grab, String label, double width, Widget child) =>
-      _adjustable(
-        label: label,
-        grab: grab,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          dragStartBehavior: DragStartBehavior.down,
-          onHorizontalDragStart: (_) => _begin(grab, width),
-          onHorizontalDragUpdate: (e) => _drag(e.delta.dx, width),
-          onHorizontalDragEnd: (_) => _end(),
-          onHorizontalDragCancel: () {
-            if (_grab == grab) _end();
-          },
-          child: child,
-        ),
-      );
-
-  Widget _handle(_Grab grab, double width, double target) {
-    final left = grab == _Grab.start;
-    final sound = widget.timeline == null;
-    final label = left
-        ? (sound ? 'Start of the sound' : 'Start of clip')
-        : (sound ? 'End of the sound' : 'End of clip');
-    return SizedBox(
-      width: target,
-      child: _dragTarget(
-        grab,
-        label,
-        width,
-        Align(
-          alignment: left ? Alignment.centerLeft : Alignment.centerRight,
-          child: Container(
-            width: _grip,
-            decoration: BoxDecoration(
-              color: PeelColors.ink,
-              borderRadius: left
-                  ? const BorderRadius.horizontal(left: Radius.circular(12))
-                  : const BorderRadius.horizontal(right: Radius.circular(12)),
-            ),
-            child: Center(
-              child: AnimatedContainer(
-                duration: MediaQuery.disableAnimationsOf(context)
-                    ? Duration.zero
-                    : const Duration(milliseconds: 110),
-                width: 3,
-                height: _grab == grab ? 30 : 18,
-                decoration: BoxDecoration(
-                  color: PeelColors.surface,
-                  borderRadius: BorderRadius.circular(2),
-                ),
+  /// The video's frames where their moments fall on the strip. Zoomed in,
+  /// a frame repeats across the stretch it stands for, like a film strip.
+  Widget _filmstrip(List<Uint8List?> frames, _Window window, double tw) {
+    final n = frames.length;
+    if (n == 0) return const SizedBox.expand();
+    final total = _total.toDouble();
+    final copy = tw / n; // A frame's width with the whole video showing.
+    double x(double ms) => (ms - window.origin) / window.span * tw;
+    return Stack(
+      children: [
+        for (var i = 0; i < n; i++)
+          if (x((i + 1) * total / n) case final b when b > 0)
+            if (x(i * total / n) case final a when a < tw)
+              Positioned(
+                left: a,
+                width: b - a,
+                top: 0,
+                bottom: 0,
+                child: switch (frames[i]) {
+                  null => ColoredBox(color: PeelPairs.lilac.fill),
+                  final bytes => Stack(
+                    children: [
+                      for (
+                        var j = math.max(0, (-a / copy).floor());
+                        j * copy < math.min(b, tw) - a - 0.01;
+                        j++
+                      )
+                        Positioned(
+                          left: j * copy,
+                          width: copy,
+                          top: 0,
+                          bottom: 0,
+                          child: Image.memory(
+                            bytes,
+                            fit: BoxFit.cover,
+                            gaplessPlayback: true,
+                            excludeFromSemantics: true,
+                          ),
+                        ),
+                    ],
+                  ),
+                },
               ),
-            ),
-          ),
-        ),
-      ),
+      ],
     );
   }
 
+  Widget _gripLine(bool held) => SizedBox(
+    width: _grip,
+    child: Center(
+      child: AnimatedContainer(
+        duration: MediaQuery.disableAnimationsOf(context)
+            ? Duration.zero
+            : const Duration(milliseconds: 110),
+        width: 3,
+        height: held ? 30 : 18,
+        decoration: BoxDecoration(
+          color: PeelColors.surface,
+          borderRadius: BorderRadius.circular(2),
+        ),
+      ),
+    ),
+  );
+
   Widget _strip(double width) {
-    final span = _span(width);
-    final origin = _origin(span);
-    double x(int ms) => (ms - origin) / span * width;
-    final left = x(widget.startMs);
-    final right = x(widget.startMs + widget.lengthMs);
-    final target = math.min(PeelSpace.minTouch, width / 3);
+    final tw = _trackWidth(width);
+    final window = _window;
+    double x(int ms) => _grip + (ms - window.origin) / window.span * tw;
+    final start = widget.startMs;
+    final end = start + widget.lengthMs;
+    final l = x(start);
+    final r = x(end);
+    // A little of the part's inside also grabs a handle, as fingers land a
+    // bit off; a narrow part keeps most of its middle for moving it.
+    final inset = math.min(12.0, (r - l) / 4);
+    const reach = PeelSpace.minTouch;
+    final partWidth = math.max(reach, r - l);
     final playhead = widget.playheadMs;
+    final sound = widget.frames == null;
     final ink = PeelColors.ink;
     return SizedBox(
       height: _height,
       child: Stack(
         children: [
           Positioned.fill(
-            top: 4,
-            bottom: 4,
             child: GestureDetector(
               excludeFromSemantics: true,
               behavior: HitTestBehavior.opaque,
               onTapUp: (e) {
+                if (_grab != null) return;
                 widget.onDragStart?.call();
-                _jump(origin + (e.localPosition.dx / width * span).round());
+                final ms =
+                    window.origin +
+                    (e.localPosition.dx - _grip) / tw * window.span;
+                _jump(ms.round());
               },
-              child: _track(
-                left,
-                right,
-                span == _total ? widget.timeline : null,
-                origin: origin,
-                span: span,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: _grip,
+                  vertical: _trackInset,
+                ),
+                child: _track(l - _grip, r - _grip, window, tw),
               ),
             ),
           ),
-          Positioned(
-            left: left,
-            width: right - left,
-            top: 0,
-            bottom: 0,
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                shape: RoundedSuperellipseBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  side: BorderSide(color: ink, width: 3),
-                ),
+          // An end beyond the strip's edge: the frame stops at the edge
+          // rather than hanging past it.
+          Positioned.fill(
+            child: ClipRect(
+              clipper: _Band(
+                l >= _grip - 0.5 ? 0 : _grip,
+                r <= width - _grip + 0.5 ? width : width - _grip,
               ),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
+              child: Stack(
                 children: [
-                  _handle(_Grab.start, width, target),
-                  Expanded(
-                    child: _dragTarget(
-                      _Grab.part,
-                      'Chosen part, ${_seconds(widget.lengthMs)} of ${_seconds(_total)}',
-                      width,
-                      const SizedBox.expand(),
+                  Positioned(
+                    left: l - _grip,
+                    width: r - l + 2 * _grip,
+                    top: 0,
+                    bottom: 0,
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _FramePainter(ink),
+                        child: Row(
+                          children: [
+                            _gripLine(_grab == _Grab.start),
+                            const Spacer(),
+                            _gripLine(_grab == _Grab.end),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                  _handle(_Grab.end, width, target),
                 ],
               ),
             ),
           ),
-          if (playhead != null)
+          Positioned(
+            left: (l + r - partWidth) / 2,
+            width: partWidth,
+            top: 0,
+            bottom: 0,
+            child: _dragTarget(
+              _Grab.part,
+              'Chosen part, ${_seconds(widget.lengthMs)} of ${_seconds(_total)}',
+              width,
+            ),
+          ),
+          Positioned(
+            left: l - reach,
+            width: reach + inset,
+            top: 0,
+            bottom: 0,
+            child: _dragTarget(
+              _Grab.start,
+              sound ? 'Start of the sound' : 'Start of clip',
+              width,
+            ),
+          ),
+          Positioned(
+            left: r - inset,
+            width: reach + inset,
+            top: 0,
+            bottom: 0,
+            child: _dragTarget(
+              _Grab.end,
+              sound ? 'End of the sound' : 'End of clip',
+              width,
+            ),
+          ),
+          if (playhead != null &&
+              playhead >= window.origin &&
+              playhead <= window.origin + window.span)
             Positioned(
-              left: x(playhead).clamp(1.5, width - 1.5) - 1.5,
+              left: x(playhead) - 1.5,
               top: 0,
               bottom: 0,
               width: 3,
@@ -434,10 +656,6 @@ class _SoundTrimmerState extends State<SoundTrimmer> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _strip(box.maxWidth),
-          if (_span(box.maxWidth) < _total) ...[
-            const SizedBox(height: 8),
-            _overview(box.maxWidth),
-          ],
           const SizedBox(height: 6),
           Wrap(
             spacing: 8,
@@ -467,6 +685,79 @@ class _SoundTrimmerState extends State<SoundTrimmer> {
   }
 }
 
+/// The frame around the chosen part: a grip on each side, joined by a thin
+/// bar above and below. Its opening has the strip's own rounded corners, so
+/// at either end of the strip the two meet without a gap.
+class _FramePainter extends CustomPainter {
+  _FramePainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const grip = _SoundTrimmerState._grip;
+    const inset = _SoundTrimmerState._trackInset;
+    // A hair inside the strip's edge, so no light seam shows between them.
+    const overlap = 0.5;
+    final paint = Paint()..color = color;
+    final outer = RRect.fromRectAndRadius(
+      Offset.zero & size,
+      const Radius.circular(12),
+    );
+    final hole = Rect.fromLTRB(
+      grip + overlap,
+      inset + overlap,
+      size.width - grip - overlap,
+      size.height - inset - overlap,
+    );
+    if (hole.width <= 0 || hole.height <= 0) {
+      canvas.drawRRect(outer, paint);
+      return;
+    }
+    final radius = math.min(
+      _SoundTrimmerState._corner - overlap,
+      hole.shortestSide / 2,
+    );
+    canvas.drawPath(
+      Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRRect(outer)
+        ..addRSuperellipse(
+          RSuperellipse.fromRectAndRadius(hole, Radius.circular(radius)),
+        ),
+      paint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_FramePainter old) => old.color != color;
+}
+
+/// Keeps what's inside between [left] and [right].
+class _Band extends CustomClipper<Rect> {
+  const _Band(this.left, this.right);
+
+  final double left;
+  final double right;
+
+  @override
+  Rect getClip(Size size) => Rect.fromLTRB(left, 0, right, size.height);
+
+  @override
+  bool shouldReclip(_Band old) => old.left != left || old.right != right;
+}
+
+/// A horizontal drag that wins the touch the moment a finger lands.
+class _EagerHorizontalDrag extends HorizontalDragGestureRecognizer {
+  _EagerHorizontalDrag({super.debugOwner});
+
+  @override
+  void addAllowedPointer(PointerDownEvent event) {
+    super.addAllowedPointer(event);
+    resolve(GestureDisposition.accepted);
+  }
+}
+
 /// "0:03.2": minutes, seconds and tenths, rounded across minute boundaries.
 String clock(int ms) {
   final tenths = (ms / 100).round();
@@ -477,8 +768,9 @@ String clock(int ms) {
 String _seconds(int ms) =>
     ms >= 60000 ? clock(ms) : '${(ms / 1000).toStringAsFixed(1)} s';
 
-/// Bars across the whole sound: loudness for a recording, an even timeline
-/// otherwise. Bars in the chosen part are dark, the rest faint.
+/// Bars along the strip: loudness for a recording, an even timeline
+/// otherwise. [origin] and [span] are the stretch shown, as fractions of the
+/// whole sound. Bars in the chosen part are dark, the rest faint.
 class _BarsPainter extends CustomPainter {
   _BarsPainter({
     required this.levels,
