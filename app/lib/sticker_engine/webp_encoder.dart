@@ -81,10 +81,13 @@ class AnimatedWebpWriter {
     }
   }
 
-  // Key frame spacing. Wider spacing gives smaller files; these match
-  // libwebp's gif2webp defaults for lossless and work well for stickers.
-  static const _kMin = 9;
-  static const _kMax = 17;
+  // Every frame a key frame: a whole picture that replaces the last one.
+  // Spacing them out (we used 9 to 17) makes libwebp patch only what changed
+  // and leave the rest see-through for the player to fill in. WhatsApp on
+  // Android showed such stickers blank, and Peel showed holes. For video this
+  // costs about 3 to 5% in size.
+  static const _kMin = 0;
+  static const _kMax = 1;
 
   final int width;
   final int height;
