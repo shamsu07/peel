@@ -123,7 +123,7 @@ class _SourceRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final (title, hint) = switch (source) {
       StickerSourceArt.photo => ('Choose a photo', 'Remove the background'),
-      StickerSourceArt.video => ('Choose a video', 'Clips up to 10 seconds'),
+      StickerSourceArt.video => ('Choose a video', 'Trim to 10 seconds'),
       StickerSourceArt.camera => ('Camera', 'Take a new photo'),
     };
     return Semantics(

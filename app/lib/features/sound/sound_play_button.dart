@@ -72,6 +72,7 @@ class SoundPlayButton extends StatefulWidget {
     this.startMs = 0,
     required this.durationMs,
     this.size = 40,
+    this.autoplay = false,
   });
 
   /// An audio file, or a video whose soundtrack is played.
@@ -79,6 +80,7 @@ class SoundPlayButton extends StatefulWidget {
   final int startMs;
   final int durationMs;
   final double size;
+  final bool autoplay;
 
   @override
   State<SoundPlayButton> createState() => _SoundPlayButtonState();
@@ -86,6 +88,12 @@ class SoundPlayButton extends StatefulWidget {
 
 class _SoundPlayButtonState extends State<SoundPlayButton> {
   final _player = PreviewPlayer();
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.autoplay) _toggle();
+  }
 
   @override
   void dispose() {

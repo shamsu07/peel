@@ -11,8 +11,10 @@ import 'package:peel/core/design/typography.dart';
 import 'package:peel/core/widgets/common.dart';
 import 'package:peel/create/drafts.dart';
 import 'package:peel/features/photo/photo_editor_screen.dart';
+import 'package:peel/features/sound/sound_play_button.dart';
 import 'package:peel/features/text/text_editor_screen.dart';
 import 'package:peel/features/video/video_frame_preview.dart';
+import 'package:peel/library/sticker_record.dart';
 import 'package:peel/sticker_engine/composer.dart';
 import 'package:peel_native/peel_native.dart';
 
@@ -35,6 +37,7 @@ void main() {
     Widget screen, {
     bool compact = false,
     bool cutout = false,
+    int photoSize = 512,
   }) async {
     tester.view
       ..devicePixelRatio = 1
@@ -62,7 +65,7 @@ void main() {
     final context = tester.element(find.text('Library'));
     final container = ProviderScope.containerOf(context, listen: false);
     final original = (await tester.runAsync(
-      () => createTestImage(width: 512, height: 512),
+      () => createTestImage(width: photoSize, height: photoSize),
     ))!;
     if (screen is TextEditorScreen && screen.forVideo) {
       final data = await tester.runAsync(
@@ -201,6 +204,37 @@ void main() {
       container.read(photoDraftProvider)!.composition.caption!.text.length,
       40,
     );
+  });
+
+  testWidgets('a tiny photo warns before saving', (tester) async {
+    await openEditor(tester, const PhotoEditorScreen(), photoSize: 24);
+    expect(find.textContaining('may look blurry'), findsOneWidget);
+    expect(find.text('Save sticker').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('an existing audio file stays quiet and is not a recording', (
+    tester,
+  ) async {
+    final container = await openEditor(tester, const PhotoEditorScreen());
+    container
+        .read(photoDraftProvider.notifier)
+        .update(
+          (d) => d.copyWith(
+            sound: const StickerSound(
+              origin: SoundOrigin.file,
+              path: 'sound.m4a',
+              startMs: 0,
+              durationMs: 1900,
+            ),
+          ),
+        );
+    await tester.pumpAndSettle();
+    final button = tester.widget<SoundPlayButton>(find.byType(SoundPlayButton));
+    expect(button.autoplay, isFalse);
+    await tester.tap(find.text('Edit sound'));
+    await tester.pumpAndSettle();
+    expect(find.text('Record'), findsOneWidget);
+    expect(find.text('Record again'), findsNothing);
   });
 
   testWidgets(

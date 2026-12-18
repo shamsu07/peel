@@ -34,6 +34,7 @@ class PhotoEditorScreen extends ConsumerStatefulWidget {
 
 class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
   bool _saving = false;
+  bool _previewNewSound = false;
   late final CutMode? _initialMode;
   // Switching between modes should not throw away careful framing.
   (double, Offset) _otherFrame = (1, Offset.zero);
@@ -60,6 +61,12 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
       start: start,
     );
     if (sound == null || !mounted) return;
+    // Preview once on “Use this sound”, never when returning from Text
+    // or reopening a sticker for editing.
+    _previewNewSound = true;
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _previewNewSound = false,
+    );
     ref
         .read(photoDraftProvider.notifier)
         .update((d) => d.copyWith(sound: sound));
@@ -317,6 +324,7 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
                       if (!_saving && ModalRoute.isCurrentOf(context) == true)
                         SoundPlayButton(
                           key: ValueKey(sound),
+                          autoplay: _previewNewSound,
                           path: sound.path!,
                           startMs: sound.startMs,
                           durationMs: sound.durationMs,

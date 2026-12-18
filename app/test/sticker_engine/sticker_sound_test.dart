@@ -77,6 +77,20 @@ void main() {
   });
 
   group('checkStickerSound', () {
+    test('rejects every truncation, including lacing and page boundaries', () {
+      final ogg = writeOggOpus(
+        packets: [for (var i = 0; i < 51; i++) packet(5, i)],
+        preSkip: 312,
+        sampleCount: opusRate,
+      );
+      expect(checkStickerSound(ogg), isEmpty);
+      for (var end = 0; end < ogg.length; end++) {
+        final cut = Uint8List.sublistView(ogg, 0, end);
+        expect(checkStickerSound(cut), isNotEmpty, reason: 'cut at $end');
+      }
+      expect(checkStickerSound(Uint8List.fromList([...ogg, 0])), isNotEmpty);
+    });
+
     test('refuses sounds over 10 seconds', () {
       final ogg = writeOggOpus(
         packets: [for (var i = 0; i < 530; i++) packet(20, i)],

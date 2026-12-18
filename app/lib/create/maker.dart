@@ -81,7 +81,12 @@ Future<StickerSound?> keepSound(
 ) async {
   final path = sound?.path;
   if (sound == null || path == null) return sound;
-  final ext = path.contains('.') ? path.split('.').last : 'm4a';
+  // The app's own directory (app.peel.peel) contains dots on Android.
+  final name = path.split('/').last;
+  final dot = name.lastIndexOf('.');
+  final ext = dot > 0 && dot < name.length - 1
+      ? name.substring(dot + 1)
+      : 'm4a';
   final kept = library.newPath(ext);
   // The first sticker on a phone can arrive here before the library
   // folder exists.

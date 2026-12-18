@@ -165,7 +165,7 @@ List<String> checkStickerSound(Uint8List bytes) {
     problems.add('Sound is ${ms.toStringAsFixed(0)} ms, over 10 s');
   }
   if (!oggGranulesContinuous(bytes)) {
-    problems.add('Sound has gaps in its timestamps');
+    problems.add('Sound is incomplete or has gaps in its timestamps');
   }
   return problems;
 }
@@ -190,8 +190,8 @@ double? oggOpusDurationMs(Uint8List b) {
 }
 
 /// True when every audio page's granule position equals the samples of all
-/// the packets before it (the last page may trim). Gaps make WhatsApp for
-/// iPhone refuse the sound.
+/// the packets before it (the last page may trim) and the stream ends
+/// cleanly. Gaps make WhatsApp for iPhone refuse the sound.
 bool oggGranulesContinuous(Uint8List b) {
   final data = ByteData.sublistView(b);
   var offset = 0;
@@ -204,6 +204,8 @@ bool oggGranulesContinuous(Uint8List b) {
     final granule = data.getInt64(offset + 6, Endian.little);
     final count = b[offset + 26];
     var body = offset + 27 + count;
+    // A partial page may end inside the lacing table itself.
+    if (body > b.length) return false;
     var completed = false;
     for (var s = 0; s < count; s++) {
       final len = b[offset + 27 + s];
@@ -227,9 +229,13 @@ bool oggGranulesContinuous(Uint8List b) {
     if (completed && headers == 2 && granule != 0) {
       if (isLast ? granule > samples : granule != samples) return false;
     }
+    if (isLast) {
+      return body == b.length && pending.isEmpty && samples > 0 && granule > 0;
+    }
     offset = body;
   }
-  return offset == b.length;
+  // An exact page boundary is still a truncation without the EOS flag.
+  return false;
 }
 
 bool _ascii(Uint8List b, int at, String s) {
