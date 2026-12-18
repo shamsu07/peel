@@ -87,6 +87,14 @@ class _DateScrubberState extends State<DateScrubber>
   Duration _last = Duration.zero;
 
   bool _dragging = false;
+  bool _reduceMotion = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reduceMotion) _aim(_target, snap: true);
+  }
 
   /// Scrolled fast or touched just now; it fades once this lapses.
   bool _awake = false;
@@ -173,7 +181,7 @@ class _DateScrubberState extends State<DateScrubber>
   /// Move the crest toward [to]; [snap] puts it there at once.
   void _aim(double to, {required bool snap}) {
     _target = to;
-    if (snap) {
+    if (snap || _reduceMotion) {
       _glide.stop();
       _crest.value = to;
       return;
@@ -235,14 +243,37 @@ class _DateScrubberState extends State<DateScrubber>
         p.pixels >= start - 1;
   }
 
-  /// The section at [offset] (the top of the screen).
+  /// Read about a third of the way into the visible stickers. This stops
+  /// a sliver of the previous section from taking over the date label.
+  double get _readingInset =>
+      math.max(
+        0,
+        widget.controller.position.viewportDimension - widget.bottomPadding,
+      ) /
+      3;
+
   String _sectionAt(double offset, double start) {
+    if (widget.sections.isEmpty) return '';
+    if (offset <= start + 1) return widget.sections.first.label;
+    if (offset >= widget.controller.position.maxScrollExtent - 1) {
+      return widget.sections.last.label;
+    }
     var top = start;
     for (final s in widget.sections) {
-      if (offset < top + s.height - 1) return s.label;
+      if (offset + _readingInset < top + s.height - 1) return s.label;
       top += s.height;
     }
     return widget.sections.last.label;
+  }
+
+  void _jumpToSection(int index) {
+    final range = _range();
+    if (range == null) return;
+    final offset = widget.sections
+        .take(index)
+        .fold(range.$1, (total, section) => total + section.height);
+    widget.controller.jumpTo(math.min(offset, range.$2));
+    HapticFeedback.selectionClick();
   }
 
   void _follow(double dy, double railHeight, int ticks) {
@@ -274,7 +305,11 @@ class _DateScrubberState extends State<DateScrubber>
     _awake = true;
     _tick = null;
     _section = null;
-    _lift.forward();
+    if (_reduceMotion) {
+      _lift.value = 1;
+    } else {
+      _lift.forward();
+    }
     _follow(dy, railHeight, ticks);
     setState(() {});
   }
@@ -284,7 +319,11 @@ class _DateScrubberState extends State<DateScrubber>
     _dragging = false;
     _tick = null;
     _section = null;
-    _lift.reverse();
+    if (_reduceMotion) {
+      _lift.value = 0;
+    } else {
+      _lift.reverse();
+    }
     _wake(const Duration(milliseconds: 1000));
     // Settle the bump on where the list now is.
     final f = _scrollFraction();
@@ -299,14 +338,19 @@ class _DateScrubberState extends State<DateScrubber>
     final label = range == null
         ? null
         : _sectionAt(widget.controller.position.pixels, range.$1);
+    final index = widget.sections.indexWhere((s) => s.label == label);
+    final hasNext = index >= 0 && index < widget.sections.length - 1;
     return IgnorePointer(
       ignoring: !shown,
       child: AnimatedOpacity(
         opacity: shown ? 1 : 0,
-        duration: const Duration(milliseconds: 200),
+        duration: _reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 200),
         child: LayoutBuilder(
           builder: (context, box) {
             final railHeight = math.min(box.maxHeight, 380.0);
+            if (railHeight < 48) return const SizedBox.shrink();
             final ticks = math.max(2, (railHeight / _tickGap).floor() + 1);
             // Ticks where a new date begins, drawn a little brighter.
             final starts = <int>{};
@@ -315,7 +359,10 @@ class _DateScrubberState extends State<DateScrubber>
               var top = start;
               for (final s in widget.sections) {
                 final f = end > start
-                    ? ((top - start) / (end - start)).clamp(0.0, 1.0)
+                    ? ((top - start - _readingInset) / (end - start)).clamp(
+                        0.0,
+                        1.0,
+                      )
                     : 0.0;
                 starts.add((f * (ticks - 1)).round());
                 top += s.height;
@@ -324,7 +371,7 @@ class _DateScrubberState extends State<DateScrubber>
             return Align(
               alignment: Alignment.centerRight,
               child: SizedBox(
-                width: 220,
+                width: math.min(300, MediaQuery.sizeOf(context).width - 8),
                 height: railHeight,
                 child: Stack(
                   clipBehavior: Clip.none,
@@ -336,10 +383,10 @@ class _DateScrubberState extends State<DateScrubber>
                       builder: (context, _) {
                         final lift = Curves.easeOutCubic.transform(_lift.value);
                         return Positioned(
-                          right: 4,
+                          right: 0,
                           top: -14,
                           bottom: -14,
-                          width: 34 + (_TicksPainter.peak - 18) * lift,
+                          width: 22 + (_TicksPainter.peak - 10) * lift,
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(17),
                             child: BackdropFilter(
@@ -363,12 +410,19 @@ class _DateScrubberState extends State<DateScrubber>
                         final y = _crest.value * railHeight;
                         return Positioned(
                           right: _TicksPainter.edge + _TicksPainter.peak + 12,
-                          top: (y - 18).clamp(0.0, railHeight - 36),
+                          top: (y - 24).clamp(0.0, railHeight - 48),
+                          left: 0,
                           child: Opacity(
                             opacity: lift,
                             child: Transform.translate(
                               offset: Offset(12 * (1 - lift), 0),
-                              child: _Bubble(label: label),
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: _Bubble(label: label),
+                                ),
+                              ),
                             ),
                           ),
                         );
@@ -395,21 +449,63 @@ class _DateScrubberState extends State<DateScrubber>
                       right: 0,
                       top: 0,
                       bottom: 0,
-                      width: 48,
+                      width: PeelSpace.minTouch,
                       child: Semantics(
                         label: 'Jump to a date',
                         value: label,
-                        // Raw touches: it reacts the moment a finger
-                        // lands, with no wait to tell a tap from a drag.
-                        child: Listener(
-                          behavior: HitTestBehavior.opaque,
-                          onPointerDown: (e) =>
-                              _down(e.localPosition.dy, railHeight, ticks),
-                          onPointerMove: (e) =>
-                              _follow(e.localPosition.dy, railHeight, ticks),
-                          onPointerUp: (_) => _up(),
-                          onPointerCancel: (_) => _up(),
-                          child: const SizedBox.expand(),
+                        increasedValue: hasNext
+                            ? widget.sections[index + 1].label
+                            : null,
+                        decreasedValue: index > 0
+                            ? widget.sections[index - 1].label
+                            : null,
+                        onIncrease: hasNext
+                            ? () => _jumpToSection(index + 1)
+                            : null,
+                        onDecrease: index > 0
+                            ? () => _jumpToSection(index - 1)
+                            : null,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            // Allow taps on the sticker beside the rail.
+                            // A drag in this wider area still scrubs.
+                            GestureDetector(
+                              behavior: HitTestBehavior.translucent,
+                              excludeFromSemantics: true,
+                              onVerticalDragStart: (e) =>
+                                  _down(e.localPosition.dy, railHeight, ticks),
+                              onVerticalDragUpdate: (e) => _follow(
+                                e.localPosition.dy,
+                                railHeight,
+                                ticks,
+                              ),
+                              onVerticalDragEnd: (_) => _up(),
+                              onVerticalDragCancel: _up,
+                            ),
+                            // Direct touches on the rail jump immediately.
+                            Positioned(
+                              right: 0,
+                              top: 0,
+                              bottom: 0,
+                              width: 24,
+                              child: Listener(
+                                behavior: HitTestBehavior.opaque,
+                                onPointerDown: (e) => _down(
+                                  e.localPosition.dy,
+                                  railHeight,
+                                  ticks,
+                                ),
+                                onPointerMove: (e) => _follow(
+                                  e.localPosition.dy,
+                                  railHeight,
+                                  ticks,
+                                ),
+                                onPointerUp: (_) => _up(),
+                                onPointerCancel: (_) => _up(),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -433,7 +529,7 @@ class _Bubble extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 36,
+      constraints: const BoxConstraints(minHeight: 36, maxHeight: 48),
       padding: const EdgeInsets.symmetric(horizontal: 14),
       alignment: Alignment.center,
       decoration: ShapeDecoration(
@@ -441,7 +537,10 @@ class _Bubble extends StatelessWidget {
         shadows: PeelShadows.floating,
         shape: const StadiumBorder(),
       ),
-      child: Text(label, style: PeelType.label().copyWith(fontSize: 14)),
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 2,
+        child: Text(label, style: PeelType.label().copyWith(fontSize: 14)),
+      ),
     );
   }
 }
@@ -460,7 +559,7 @@ class _TicksPainter extends CustomPainter {
   }) : super(repaint: Listenable.merge([crest, lift]));
 
   /// Gap between the ticks and the screen edge.
-  static const edge = 10.0;
+  static const edge = 5.0;
 
   /// Longest a tick gets, at the crest under a finger.
   static const peak = 34.0;
@@ -475,8 +574,7 @@ class _TicksPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final t = Curves.easeOutCubic.transform(lift.value);
-    // Rest: a 12 px bump over a few ticks. Finger: a 28 px wave over more.
-    final amp = 12 + (peak - 6 - 12) * t;
+    final wave = 14 + (peak - 14) * t;
     final sigma = 14 + 22 * t;
     final cy = crest.value * size.height;
     final right = size.width - edge;
@@ -486,11 +584,13 @@ class _TicksPainter extends CustomPainter {
       final y = i * step;
       final d = (y - cy) / sigma;
       final w = math.exp(-d * d); // 1 at the crest, 0 far away
-      final length = 6 + amp * w;
+      final isStart = starts.contains(i);
+      final base = isStart ? 11.0 : 5.0;
+      final length = base + (wave - base) * w;
       paint
         ..strokeWidth = 2 + 1.2 * w
         ..color = Color.lerp(
-          faint.withValues(alpha: starts.contains(i) ? 0.75 : 0.4 + 0.15 * t),
+          isStart ? ink : faint.withValues(alpha: 0.78),
           ink,
           w,
         )!;

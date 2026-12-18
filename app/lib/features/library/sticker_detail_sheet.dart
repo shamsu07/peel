@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +10,7 @@ import '../../core/design/whatsapp_colors.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/common.dart';
 import '../../library/sticker_record.dart';
+import '../export/export_layout.dart';
 import '../export/sticker_actions.dart';
 import '../export/sticker_preview.dart';
 
@@ -19,7 +21,7 @@ Future<void> showStickerDetail(
   StickerRecord record,
 ) => showPeelSheet<void>(
   context,
-  (_) => _DetailSheet(record: record, host: context),
+  (_) => _DetailSheet(record: record, host: context, hostRef: ref),
 );
 
 /// What deleting [r] does, said plainly. Android: Peel takes it out of its
@@ -34,12 +36,20 @@ String deletedMessage(StickerRecord r, {required bool isIOS}) {
 }
 
 class _DetailSheet extends ConsumerStatefulWidget {
-  const _DetailSheet({required this.record, required this.host});
+  const _DetailSheet({
+    required this.record,
+    required this.host,
+    required this.hostRef,
+  });
 
   final StickerRecord record;
 
   /// The screen behind the sheet, for snack bars after it closes.
   final BuildContext host;
+
+  // Sending can outlive the sheet. Keep using the library's scope after
+  // popping the modal.
+  final WidgetRef hostRef;
 
   @override
   ConsumerState<_DetailSheet> createState() => _DetailSheetState();
@@ -50,6 +60,7 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
     final record = widget.record;
     final host = widget.host;
     final messenger = ScaffoldMessenger.of(host);
+    HapticFeedback.lightImpact();
     ref.read(libraryProvider.notifier).hide(record.id);
     Navigator.of(context).pop();
     messenger.hideCurrentSnackBar();
@@ -60,7 +71,9 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
         actionLabel: 'Undo',
         duration: const Duration(seconds: 5),
       ),
-      snackBarAnimationStyle: peelSnackMotion,
+      snackBarAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : peelSnackMotion,
     );
     // Delete for real only once Undo is no longer possible.
     final container = ProviderScope.containerOf(host, listen: false);
@@ -78,19 +91,21 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
     final r = widget.record;
     final made = DateUtils.isSameDay(r.createdAt, DateTime.now())
         ? 'today'
-        : '${r.createdAt.day}/${r.createdAt.month}';
+        : MaterialLocalizations.of(context).formatMediumDate(r.createdAt);
     final meta = [
       r.source == StickerSource.video ? 'Video' : 'Photo',
       if (r.hasSound) 'with sound',
       made,
     ].join(' · ');
 
+    final compact = MediaQuery.sizeOf(context).height < 700;
     return SafeArea(
       top: false,
-      child: Padding(
+      child: SingleChildScrollView(
+        primary: false,
         padding: const EdgeInsets.fromLTRB(
           PeelSpace.gutter,
-          10,
+          0,
           PeelSpace.gutter,
           16,
         ),
@@ -98,82 +113,82 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 5,
-                decoration: ShapeDecoration(
-                  color: PeelColors.hairline,
-                  shape: RoundedSuperellipseBorder(
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
             // The sticker on the sheet itself: its white edge is the frame.
             SizedBox(
-              height: 220,
+              height: compact ? 148 : 208,
               child: Stack(
                 children: [
                   Center(
                     child: Transform.rotate(
                       angle: -0.05,
-                      child: StickerPreview(r, size: 184),
+                      child: StickerPreview(r, size: compact ? 128 : 184),
                     ),
                   ),
-                  Positioned(
-                    right: 10,
-                    top: 10,
-                    child: IconButton(
-                      tooltip: 'Close',
-                      onPressed: () => Navigator.of(context).pop(),
-                      style: IconButton.styleFrom(
-                        backgroundColor: PeelColors.closeFill,
-                        foregroundColor: PeelColors.tagRed,
-                        fixedSize: const Size.square(44),
-                      ),
-                      icon: const Icon(Icons.close_rounded, size: 18),
-                    ),
+                  const Positioned(
+                    right: 0,
+                    top: 0,
+                    child: PeelSheetCloseButton(),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 10),
-            // One quiet line: where it is (the dot matches Home's), then
-            // what it is.
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
+            const SizedBox(height: 8),
+            Wrap(
+              alignment: WrapAlignment.center,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 12,
+              runSpacing: 4,
               children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: r.sentToWhatsApp
-                        ? WhatsAppColors.green
-                        : PeelColors.electric,
-                    shape: BoxShape.circle,
-                  ),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      r.sentToWhatsApp
+                          ? Icons.check_circle_rounded
+                          : Icons.circle,
+                      size: r.sentToWhatsApp ? 16 : 9,
+                      color: r.sentToWhatsApp
+                          ? (PeelColors.dark
+                                ? WhatsAppColors.green
+                                : WhatsAppColors.teal)
+                          : PeelColors.electric,
+                    ),
+                    const SizedBox(width: 7),
+                    Flexible(
+                      child: Text(
+                        r.sentToWhatsApp
+                            ? (Platform.isIOS
+                                  ? 'Sent to WhatsApp'
+                                  : 'In WhatsApp')
+                            : 'Not added yet',
+                        style: PeelType.caption(color: PeelColors.ink)
+                            .copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(width: 7),
                 Text(
-                  r.sentToWhatsApp ? 'In WhatsApp' : 'Not sent yet',
-                  style: PeelType.caption(color: PeelColors.ink)
-                      .copyWith(fontWeight: FontWeight.w700),
+                  meta,
+                  textAlign: TextAlign.center,
+                  style: PeelType.caption(),
                 ),
-                Text('  ·  $meta', style: PeelType.caption()),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 14),
             if (!r.sentToWhatsApp)
               _Row(
-                icon: Icons.send_rounded,
+                icon: Icons.add_rounded,
                 iconBackground: WhatsAppColors.green,
                 iconColor: WhatsAppColors.onGreen,
-                label: 'Send to WhatsApp',
+                label: 'Add to WhatsApp',
                 onTap: () {
                   Navigator.of(context).pop();
-                  sendToWhatsApp(widget.host, ref, r, openSentScreen: false);
+                  sendToWhatsApp(
+                    widget.host,
+                    widget.hostRef,
+                    r,
+                    openSentScreen: false,
+                  );
                 },
               ),
             if (copyKindFor(r) case final copy?)
@@ -196,29 +211,32 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
                 label: 'Add its sound in WhatsApp',
                 onTap: () {
                   Navigator.of(context).pop();
-                  addSoundInWhatsApp(widget.host, ref, r);
+                  addSoundInWhatsApp(widget.host, widget.hostRef, r);
                 },
               ),
-            _Row(
-              icon: Icons.download_rounded,
-              iconBackground: PeelPairs.mint.fill,
-              iconColor: PeelPairs.mint.ink,
-              label: 'Save to Photos',
-              onTap: () => saveToPhotos(context, ref, r),
+            SaveAction(
+              r,
+              builder: (label, icon, onTap) => _Row(
+                icon: icon,
+                iconBackground: PeelPairs.mint.fill,
+                iconColor: PeelPairs.mint.ink,
+                label: label,
+                onTap: onTap,
+              ),
             ),
             _Row(
               icon: Icons.ios_share_rounded,
               iconBackground: PeelPairs.sky.fill,
               iconColor: PeelPairs.sky.ink,
               label: shareLabel(r),
-              onTap: () => shareSticker(ref, r),
+              onTap: () => shareSticker(context, ref, r),
             ),
             Divider(color: PeelColors.paper, height: 12),
             _Row(
               icon: Icons.delete_rounded,
               iconBackground: PeelColors.closeFill,
-              iconColor: PeelColors.tagRed,
-              labelColor: PeelColors.tagRed,
+              iconColor: PeelColors.danger,
+              labelColor: PeelColors.danger,
               label: 'Delete sticker',
               onTap: _delete,
             ),
@@ -241,7 +259,7 @@ class _Row extends StatelessWidget {
 
   final IconData icon;
   final String label;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final Color? iconBackground;
   final Color? iconColor;
   final Color? labelColor;

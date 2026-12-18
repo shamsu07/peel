@@ -1,3 +1,6 @@
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -16,6 +19,7 @@ import '../../library/sticker_record.dart';
 import '../../create/maker.dart';
 import '../../sticker_engine/caption.dart';
 import '../../sticker_engine/composer.dart';
+import '../create/editor_scaffold.dart';
 import '../sound/sound_play_button.dart';
 import '../sound/sound_sheet.dart';
 
@@ -29,11 +33,15 @@ class PhotoEditorScreen extends ConsumerStatefulWidget {
 
 class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
   bool _saving = false;
+  late final CutMode? _initialMode;
+  // Switching between modes should not throw away careful framing.
+  (double, Offset) _otherFrame = (1, Offset.zero);
   late final PhotoDraftNotifier _drafts;
 
   @override
   void initState() {
     super.initState();
+    _initialMode = ref.read(photoDraftProvider)?.composition.mode;
     _drafts = ref.read(photoDraftProvider.notifier);
     // Captions paint on a canvas, so wait for their fonts, then repaint.
     Caption.ensureFontsLoaded().then((_) {
@@ -61,22 +69,40 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
     final choice = await showPeelSheet<String>(
       context,
       (ctx) => PeelSheet(
-        title: 'Sound.',
+        title: 'Change sound.',
         subtitle:
             '${draft.sound?.label ?? 'Your sound'}, ${((draft.sound?.durationMs ?? 0) / 1000).toStringAsFixed(1)} s',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (id, icon, label) in const [
+            for (final (id, icon, label) in [
               ('trim', Icons.content_cut_rounded, 'Trim the sound'),
-              ('record', Icons.mic_rounded, 'Record again'),
+              (
+                'record',
+                Icons.mic_rounded,
+                draft.sound?.origin == SoundOrigin.recording
+                    ? 'Record again'
+                    : 'Record',
+              ),
               ('file', Icons.music_note_rounded, 'Pick a file'),
               ('video', Icons.movie_rounded, 'Use a video’s sound'),
               ('remove', Icons.delete_rounded, 'Remove sound'),
             ])
               ListTile(
-                leading: Icon(icon, color: PeelColors.ink),
-                title: Text(label, style: PeelType.label()),
+                leading: Icon(
+                  icon,
+                  color: id == 'remove'
+                      ? Theme.of(ctx).colorScheme.error
+                      : PeelColors.ink,
+                ),
+                title: Text(
+                  label,
+                  style: PeelType.label(
+                    color: id == 'remove'
+                        ? Theme.of(ctx).colorScheme.error
+                        : null,
+                  ),
+                ),
                 shape: RoundedSuperellipseBorder(
                   borderRadius: BorderRadius.circular(16),
                 ),
@@ -104,6 +130,7 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
   }
 
   Future<void> _save(PhotoDraft draft) async {
+    if (_saving) return;
     setState(() => _saving = true);
     try {
       final record = await savePhotoSticker(
@@ -113,7 +140,7 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
       );
       await ref.read(libraryProvider.notifier).reload();
       if (!mounted) return;
-      ref.read(photoDraftProvider.notifier).clear();
+      HapticFeedback.lightImpact();
       context.pushReplacement(Routes.ready(record.id));
     } catch (e, st) {
       await ErrorLog.record('save photo sticker', e, st);
@@ -138,222 +165,215 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
       return const Scaffold(body: SizedBox());
     }
     final c = draft.composition;
-    final notifier = ref.read(photoDraftProvider.notifier);
+    final sound = draft.sound;
+    final framed = c.zoom != 1 || c.pan != Offset.zero;
+    final tiny = math.min(c.original.width, c.original.height) < 256;
 
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
+    void compose(PhotoComposition next) =>
+        _drafts.update((d) => d.copyWith(composition: next));
+    void reset() {
+      if (!framed) return;
+      HapticFeedback.selectionClick();
+      compose(c.copyWith(zoom: 1, pan: Offset.zero));
+    }
+
+    return EditorScaffold(
+      title: 'Photo sticker',
+      trailing: framed
+          ? RoundIconButton(
+              icon: Icons.center_focus_strong_rounded,
+              tooltip: 'Reset framing',
+              onPressed: reset,
+            )
+          : null,
+      dirty:
+          framed ||
+          !c.whiteEdge ||
+          c.caption != null ||
+          sound != null ||
+          c.mode != _initialMode,
+      busy: _saving,
+      action: _saving
+          ? sound == null
+                ? 'Saving…'
+                : 'Saving with sound…'
+          : 'Save sticker',
+      onCommit: () => _save(draft),
+      body: (context, box) {
+        final size = math.min(
+          box.maxWidth,
+          (box.maxHeight * 0.58).clamp(210.0, 400.0),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  PeelSpace.gutter,
-                  8,
-                  PeelSpace.gutter,
-                  16,
+            SizedBox(
+              height: size,
+              child: Checkerboard(
+                child: Center(
+                  child: SizedBox.square(
+                    dimension: size - 24,
+                    child: Semantics(
+                      image: true,
+                      label: c.usesCutout
+                          ? 'Your photo, cut out as a sticker'
+                          : 'Your whole photo as a sticker',
+                      child: ClipRect(
+                        child: _Framing(
+                          composition: c,
+                          onChanged: compose,
+                          onReset: reset,
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
+              ),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              'Pinch to zoom · Drag to move · Double-tap to reset',
+              style: PeelType.caption(),
+              textAlign: TextAlign.center,
+            ),
+            if (draft.hasCutout) ...[
+              const SizedBox(height: 16),
+              PeelSegmented<CutMode>(
+                semanticLabel: 'Background',
+                options: const [
+                  SegmentOption(CutMode.cutout, 'Cut-out'),
+                  SegmentOption(CutMode.whole, 'Whole photo'),
+                ],
+                selected: c.mode,
+                onChanged: (mode) {
+                  final (zoom, pan) = _otherFrame;
+                  _otherFrame = (c.zoom, c.pan);
+                  compose(
+                    c.copyWith(mode: mode).copyWith(zoom: zoom, pan: pan),
+                  );
+                },
+              ),
+            ],
+            const SizedBox(height: 12),
+            IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const PeelHeader(title: 'Photo sticker'),
-                  const SizedBox(height: 14),
-                  SizedBox(
-                    height: 300,
-                    child: Checkerboard(
-                      child: Stack(
-                        children: [
-                          Center(
-                            child: SizedBox.square(
-                              dimension: 264,
-                              child: Semantics(
-                                image: true,
-                                label: c.usesCutout
-                                    ? 'Your photo, cut out as a sticker'
-                                    : 'Your whole photo as a sticker',
-                                child: _Framing(
-                                  composition: c,
-                                  onChanged: (next) => notifier.update(
-                                    (d) => d.copyWith(composition: next),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          if (draft.sound?.path != null)
-                            Positioned(
-                              right: 14,
-                              bottom: 14,
-                              child: SoundPlayButton(
-                                key: ValueKey(draft.sound!.path),
-                                path: draft.sound!.path!,
-                                startMs: draft.sound!.startMs,
-                                durationMs: draft.sound!.durationMs,
-                              ),
-                            ),
-                          if (c.usesCutout)
-                            Positioned(
-                              top: 14,
-                              left: 14,
-                              child: Container(
-                                padding: const EdgeInsets.fromLTRB(8, 6, 11, 6),
-                                decoration: ShapeDecoration(
-                                  color: PeelColors.ink,
-                                  shape: RoundedSuperellipseBorder(
-                                    borderRadius: BorderRadius.circular(999),
-                                  ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.auto_awesome,
-                                      size: 14,
-                                      color: PeelColors.surface,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Background removed',
-                                      style: PeelType.caption(
-                                        color: PeelColors.surface,
-                                      ).copyWith(fontWeight: FontWeight.w700),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
+                  Expanded(
+                    child: ToolTile(
+                      label: 'White edge',
+                      isToggle: true,
+                      selected: c.whiteEdge,
+                      icon: c.whiteEdge
+                          ? Icons.toggle_on_rounded
+                          : Icons.toggle_off_rounded,
+                      onTap: () => compose(c.copyWith(whiteEdge: !c.whiteEdge)),
                     ),
                   ),
-                  if (!draft.hasCutout && draft.segmentStatus != 'skipped') ...[
-                    const SizedBox(height: 12),
-                    PeelNote(
-                      text: switch (draft.segmentStatus) {
-                        'modelDownloading' => 'The cut-out tool is still downloading to your phone, so we kept the whole photo. Try again in a minute.',
-                        'noSubject' => 'We couldn’t spot a clear subject, so we kept the whole photo.',
-                        _ => 'The cut-out didn’t work on this photo, so we kept the whole photo.',
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ToolTile(
+                      label: c.caption == null ? 'Add text' : 'Edit text',
+                      selected: c.caption != null,
+                      icon: Icons.text_fields_rounded,
+                      badge: c.caption == null ? ToolBadge.add : ToolBadge.edit,
+                      onTap: () => context.push(Routes.photoText),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ToolTile(
+                      label: sound == null ? 'Add sound' : 'Edit sound',
+                      selected: sound != null,
+                      icon: switch (sound?.origin) {
+                        null => Icons.volume_up_rounded,
+                        SoundOrigin.recording => Icons.mic_rounded,
+                        SoundOrigin.video => Icons.movie_rounded,
+                        _ => Icons.music_note_rounded,
                       },
+                      badge: sound == null ? ToolBadge.add : ToolBadge.edit,
+                      onTap: () => sound == null
+                          ? _addSound(draft)
+                          : _soundOptions(draft),
                     ),
-                  ],
-                  const SizedBox(height: 8),
-                  Center(
-                    child: Text(
-                      'Pinch to zoom, drag to move. Double-tap to reset.',
-                      style: PeelType.caption(),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  const Center(
-                    child: ReadyPill(
-                      checks: [
-                        'Square, 512 × 512',
-                        'Small enough for WhatsApp',
-                        'See-through background',
-                        'Tagged so it shows up in search',
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  PeelSegmented<CutMode>(
-                    semanticLabel: 'Background',
-                    options: [
-                      SegmentOption(
-                        CutMode.cutout,
-                        draft.hasCutout ? 'Cut-out' : 'Cut-out (none)',
-                      ),
-                      const SegmentOption(CutMode.whole, 'Whole photo'),
-                    ],
-                    selected: c.usesCutout ? CutMode.cutout : CutMode.whole,
-                    onChanged: (m) {
-                      if (m == CutMode.cutout && !draft.hasCutout) return;
-                      notifier.update(
-                        (d) => d.copyWith(
-                          composition: d.composition.copyWith(mode: m),
-                        ),
-                      );
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ToolTile(
-                          label: 'White edge',
-                          selected: c.whiteEdge,
-                          icon: c.whiteEdge
-                              ? Icons.toggle_on_rounded
-                              : Icons.toggle_off_rounded,
-                          onTap: () => notifier.update(
-                            (d) => d.copyWith(
-                              composition: d.composition.copyWith(
-                                whiteEdge: !c.whiteEdge,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ToolTile(
-                          label: c.caption == null ? 'Add text' : 'Edit text',
-                          selected: c.caption != null,
-                          icon: Icons.text_fields_rounded,
-                          badge: c.caption == null
-                              ? ToolBadge.add
-                              : ToolBadge.edit,
-                          onTap: () => context.push(Routes.photoText),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ToolTile(
-                          label: draft.sound == null
-                              ? 'Add sound'
-                              : 'Change sound',
-                          selected: draft.sound != null,
-                          icon: switch (draft.sound?.origin) {
-                            null => Icons.volume_up_rounded,
-                            SoundOrigin.recording => Icons.mic_rounded,
-                            SoundOrigin.video => Icons.movie_rounded,
-                            _ => Icons.music_note_rounded,
-                          },
-                          badge: draft.sound == null
-                              ? ToolBadge.add
-                              : ToolBadge.edit,
-                          onTap: () => draft.sound == null
-                              ? _addSound(draft)
-                              : _soundOptions(draft),
-                        ),
-                      ),
-                    ],
                   ),
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                PeelSpace.gutter,
-                4,
-                PeelSpace.gutter,
-                20,
+            if (sound != null && sound.path != null) ...[
+              const SizedBox(height: 12),
+              DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: PeelPairs.butter.fill,
+                  shape: RoundedSuperellipseBorder(
+                    borderRadius: BorderRadius.circular(20),
+                  ),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
+                  child: Row(
+                    children: [
+                      if (!_saving && ModalRoute.isCurrentOf(context) == true)
+                        SoundPlayButton(
+                          key: ValueKey(sound),
+                          path: sound.path!,
+                          startMs: sound.startMs,
+                          durationMs: sound.durationMs,
+                        )
+                      else
+                        const SizedBox.square(dimension: PeelSpace.minTouch),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          sound.label ?? 'Your sound',
+                          style: PeelType.button(color: PeelPairs.butter.ink),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        '${(sound.durationMs / 1000).toStringAsFixed(1)} s',
+                        style: PeelType.caption(color: PeelPairs.butter.ink),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              child: PrimaryPillButton(
-                label: _saving ? 'Saving…' : 'Save sticker',
-                onPressed: _saving ? null : () => _save(draft),
+            ],
+            if (!draft.hasCutout && draft.segmentStatus != 'skipped') ...[
+              const SizedBox(height: 12),
+              PeelNote(
+                text: switch (draft.segmentStatus) {
+                  'modelDownloading' => 'The cut-out tool is downloading. Try again in a minute or use the whole photo.',
+                  'noSubject' => 'We couldn’t find a clear subject, so we kept the whole photo.',
+                  _ => 'Cut-out was unavailable. You can still use the whole photo.',
+                },
               ),
-            ),
+            ],
+            if (tiny) ...[
+              const SizedBox(height: 12),
+              const PeelNote(
+                text: 'This photo is small. Your sticker may look blurry.',
+              ),
+            ],
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
 /// Pinch to zoom, drag to move, double-tap to reset.
 class _Framing extends StatefulWidget {
-  const _Framing({required this.composition, required this.onChanged});
+  const _Framing({
+    required this.composition,
+    required this.onChanged,
+    required this.onReset,
+  });
 
   final PhotoComposition composition;
   final ValueChanged<PhotoComposition> onChanged;
+  final VoidCallback onReset;
 
   @override
   State<_Framing> createState() => _FramingState();
@@ -367,6 +387,7 @@ class _FramingState extends State<_Framing> {
     final c = widget.composition;
     return LayoutBuilder(
       builder: (context, box) => GestureDetector(
+        behavior: HitTestBehavior.opaque,
         onScaleStart: (_) => _startZoom = c.zoom,
         onScaleUpdate: (e) {
           var next = widget.composition.dragBy(e.focalPointDelta, box.maxWidth);
@@ -375,8 +396,7 @@ class _FramingState extends State<_Framing> {
           }
           widget.onChanged(next);
         },
-        onDoubleTap: () =>
-            widget.onChanged(c.copyWith(zoom: 1, pan: Offset.zero)),
+        onDoubleTap: widget.onReset,
         child: RepaintBoundary(
           child: CustomPaint(painter: _CompositionPainter(c)),
         ),

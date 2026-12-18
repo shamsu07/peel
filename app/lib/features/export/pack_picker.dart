@@ -25,7 +25,7 @@ class PackChoice {
 const _newPack = PackChoice(null);
 
 /// Asks which pack [count] stickers of [kind] should join. Skips the
-/// question (new pack) when there's no pack in WhatsApp to join yet.
+/// list when there's no pack in WhatsApp to join yet.
 /// Returns null if the user closes the sheet.
 Future<PackChoice?> choosePack(
   BuildContext context,
@@ -67,9 +67,13 @@ class _NameSheet extends StatefulWidget {
 }
 
 class _NameSheetState extends State<_NameSheet> {
-  // Starts empty: the suggested name shows as a faint hint and is used
-  // if nothing is typed.
-  final _controller = TextEditingController();
+  // The suggested name is real text. Start selected so typing replaces
+  // it, while tapping Done keeps it.
+  late final _controller = TextEditingController(text: widget.suggested)
+    ..selection = TextSelection(
+      baseOffset: 0,
+      extentOffset: widget.suggested.length,
+    );
 
   @override
   void dispose() {
@@ -86,7 +90,7 @@ class _NameSheetState extends State<_NameSheet> {
   Widget build(BuildContext context) {
     return PeelSheet(
       title: 'Name your pack.',
-      subtitle: 'Type a name, or keep the one shown.',
+      subtitle: 'You’ll find it under this name in WhatsApp.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -102,13 +106,16 @@ class _NameSheetState extends State<_NameSheet> {
               filled: true,
               fillColor: PeelColors.paper,
               hintText: widget.suggested,
-              hintStyle: PeelType.label(
-                color: PeelColors.muted.withValues(alpha: 0.55),
-              ).copyWith(fontSize: 18),
-              counterText: '',
+              hintStyle: PeelType.label(color: PeelColors.muted)
+                  .copyWith(fontSize: 18),
+              counterStyle: PeelType.caption(),
               border: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(16),
                 borderSide: BorderSide.none,
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(PeelRadii.control),
+                borderSide: BorderSide(color: PeelColors.ink, width: 2),
               ),
               suffixIcon: IconButton(
                 tooltip: 'Clear',
@@ -120,7 +127,7 @@ class _NameSheetState extends State<_NameSheet> {
           const SizedBox(height: 16),
           PrimaryPillButton.whatsApp(
             label: 'Add to WhatsApp',
-            leading: const Icon(Icons.send_rounded, size: 20),
+            leading: const Icon(Icons.add_rounded, size: 20),
             onPressed: _done,
           ),
         ],
@@ -149,69 +156,55 @@ class _PackSheet extends ConsumerWidget {
         maxHeight: MediaQuery.sizeOf(context).height * 0.85,
       ),
       child: PeelSheet(
-        title: 'Add to a pack',
+        title: 'Add to a pack.',
         subtitle: 'Pick a pack for $what, or start a new one.',
-        child: Flexible(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (updatesMakeCopies)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
-                  child: Row(
-                    children: [
-                      Icon(
-                        Icons.info_rounded,
-                        size: 16,
-                        color: PeelColors.muted,
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: Text(
-                          'On iPhone, WhatsApp adds the pack again as a copy.',
-                          style: PeelType.caption().copyWith(fontSize: 13),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              Flexible(
-                child: ListView(
-                  shrinkWrap: true,
-                  padding: const EdgeInsets.only(bottom: 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (updatesMakeCopies)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Row(
                   children: [
-                    for (final p in packs)
-                      _PackRow(
-                        title: p.name,
-                        detail:
-                            '${p.userStickers.length} sticker${p.userStickers.length == 1 ? '' : 's'}',
-                        pair: PeelPairs.forKey(p.identifier),
-                        cover: store == null || p.userStickers.isEmpty
-                            ? null
-                            : Image.file(
-                                store.stickerFile(
-                                  p.identifier,
-                                  p.userStickers.first.imageFile,
-                                ),
-                                cacheWidth: 128,
-                                fit: BoxFit.contain,
-                                errorBuilder: (_, _, _) => const SizedBox(),
-                              ),
-                        onTap: () =>
-                            Navigator.of(context).pop(PackChoice(p.identifier)),
+                    Icon(Icons.info_rounded, size: 16, color: PeelColors.muted),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: Text(
+                        'On iPhone, WhatsApp adds the pack again as a copy.',
+                        style: PeelType.caption().copyWith(fontSize: 13),
                       ),
-                    _PackRow(
-                      title: 'New pack',
-                      detail: 'Starts its own pack in WhatsApp',
-                      icon: Icons.add_rounded,
-                      onTap: () => Navigator.of(context).pop(_newPack),
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
+            _PackRow(
+              title: 'New pack',
+              detail: 'Start a separate pack',
+              icon: Icons.add_rounded,
+              onTap: () => Navigator.of(context).pop(_newPack),
+            ),
+            for (final p in packs)
+              _PackRow(
+                title: p.name,
+                detail:
+                    '${p.userStickers.length} sticker${p.userStickers.length == 1 ? '' : 's'}',
+                pair: PeelPairs.forKey(p.identifier),
+                cover: store == null || p.userStickers.isEmpty
+                    ? null
+                    : Image.file(
+                        store.stickerFile(
+                          p.identifier,
+                          p.userStickers.first.imageFile,
+                        ),
+                        cacheWidth: 128,
+                        fit: BoxFit.contain,
+                        errorBuilder: (_, _, _) => const SizedBox(),
+                      ),
+                onTap: () =>
+                    Navigator.of(context).pop(PackChoice(p.identifier)),
+              ),
+          ],
         ),
       ),
     );

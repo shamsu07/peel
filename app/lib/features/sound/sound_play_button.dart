@@ -1,7 +1,10 @@
-import 'dart:async';
+import 'dart:math' as math;
 
-import 'package:just_audio/just_audio.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../core/design/tokens.dart';
+import '../../core/widgets/common.dart';
+import 'preview_player.dart';
 
 /// WhatsApp's sound-sticker control: a small dark round badge with a muted
 /// speaker. Tap it to hear the sound; it shows a speaker with waves while
@@ -24,27 +27,34 @@ class SoundBadge extends StatelessWidget {
     return Semantics(
       button: true,
       toggled: on,
-      label: on ? 'Sound on. Tap to mute' : 'Sound off. Tap to play the sound',
+      label: on ? 'Mute sound' : 'Play sound',
+      onTap: onTap,
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        // A 44 pt touch target around the smaller badge.
-        child: SizedBox.square(
-          dimension: size < 44 ? 44 : size,
-          child: Center(
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              width: size,
-              height: size,
-              decoration: BoxDecoration(
-                color: on ? const Color(0xE6111113) : const Color(0x99111113),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(
-                on ? Icons.volume_up_rounded : Icons.volume_off_rounded,
-                size: size * 0.5,
-                color: const Color(0xFFFFFFFF),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkResponse(
+          onTap: onTap,
+          containedInkWell: true,
+          customBorder: const CircleBorder(),
+          child: SizedBox.square(
+            dimension: math.max(size, PeelSpace.minTouch),
+            child: Center(
+              child: AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 150),
+                width: size,
+                height: size,
+                decoration: BoxDecoration(
+                  color: on ? PeelPairs.butter.fill : const Color(0xD9111113),
+                  border: Border.all(color: const Color(0x66FFFFFF)),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  on ? Icons.volume_up_rounded : Icons.volume_off_rounded,
+                  size: size * 0.52,
+                  color: on ? PeelPairs.butter.ink : PeelColors.white,
+                ),
               ),
             ),
           ),
@@ -75,46 +85,28 @@ class SoundPlayButton extends StatefulWidget {
 }
 
 class _SoundPlayButtonState extends State<SoundPlayButton> {
-  final _player = AudioPlayer();
-  StreamSubscription<PlayerState>? _sub;
-  bool _playing = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _sub = _player.playerStateStream.listen((s) {
-      final playing =
-          s.playing && s.processingState != ProcessingState.completed;
-      if (mounted && playing != _playing) setState(() => _playing = playing);
-    });
-  }
+  final _player = PreviewPlayer();
 
   @override
   void dispose() {
-    _sub?.cancel();
     _player.dispose();
     super.dispose();
   }
 
   Future<void> _toggle() async {
-    if (_playing) {
-      await _player.stop();
-      return;
-    }
-    setState(() => _playing = true);
     try {
-      await _player.setFilePath(widget.path);
-      await _player.setClip(
-        start: Duration(milliseconds: widget.startMs),
-        end: Duration(milliseconds: widget.startMs + widget.durationMs),
-      );
-      await _player.play();
+      await _player.toggle(widget.path, widget.startMs, widget.durationMs);
     } catch (_) {
-      if (mounted) setState(() => _playing = false);
+      if (mounted) {
+        showPeelSnack(context, 'Couldn’t play that sound. Try again.');
+      }
     }
   }
 
   @override
-  Widget build(BuildContext context) =>
-      SoundBadge(on: _playing, onTap: _toggle, size: widget.size);
+  Widget build(BuildContext context) => ValueListenableBuilder(
+    valueListenable: _player,
+    builder: (_, playing, _) =>
+        SoundBadge(on: playing, onTap: _toggle, size: widget.size),
+  );
 }

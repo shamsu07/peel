@@ -42,14 +42,22 @@ class PhotoDraft {
 /// Owns the draft's images: they're freed when the draft is replaced or
 /// cleared, so an abandoned photo doesn't hold ~10 MB of textures.
 class PhotoDraftNotifier extends Notifier<PhotoDraft?> {
+  // The images stay the same through framing, text and sound edits.
+  // Riverpod disallows reading state during disposal.
+  PhotoDraft? _owned;
+
   @override
   PhotoDraft? build() {
-    ref.onDispose(() => disposeDraftImages(state));
+    ref.onDispose(() {
+      disposeDraftImages(_owned);
+      _owned = null;
+    });
     return null;
   }
 
   void start(PhotoDraft draft) {
-    final old = state;
+    final old = _owned;
+    _owned = draft;
     state = draft;
     if (!identical(old?.composition.original, draft.composition.original)) {
       disposeDraftImages(old);
@@ -62,7 +70,9 @@ class PhotoDraftNotifier extends Notifier<PhotoDraft?> {
   }
 
   void clear() {
-    final old = state;
+    final old = _owned;
+    if (old == null) return;
+    _owned = null;
     state = null;
     disposeDraftImages(old);
   }

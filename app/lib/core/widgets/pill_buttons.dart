@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../design/tokens.dart';
 import '../design/whatsapp_colors.dart';
 import '../design/typography.dart';
+import 'peel_press.dart';
 
 /// The one black button per screen: the next step, at the bottom.
 class PrimaryPillButton extends StatelessWidget {
@@ -36,17 +37,22 @@ class PrimaryPillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fg = foreground ?? PeelColors.surface;
-    return FilledButton(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: background ?? PeelColors.ink,
-        foregroundColor: fg,
-        disabledBackgroundColor: PeelColors.hairline,
-        minimumSize: const Size.fromHeight(58),
-        shape: const StadiumBorder(),
-        textStyle: PeelType.button(color: fg),
+    return PeelPress(
+      enabled: onPressed != null,
+      child: FilledButton(
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: background ?? PeelColors.ink,
+          foregroundColor: fg,
+          disabledBackgroundColor: PeelColors.hairline,
+          disabledForegroundColor: PeelColors.mutedStrong,
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          minimumSize: const Size.fromHeight(58),
+          shape: const StadiumBorder(),
+          textStyle: PeelType.button(color: fg),
+        ),
+        child: _PillContent(label: label, leading: leading, trailing: trailing),
       ),
-      child: _PillContent(label: label, leading: leading, trailing: trailing),
     );
   }
 }
@@ -72,17 +78,21 @@ class SecondaryPillButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FilledButton(
-      onPressed: onPressed,
-      style: FilledButton.styleFrom(
-        backgroundColor: background ?? PeelColors.surface,
-        foregroundColor: foreground ?? PeelColors.ink,
-        minimumSize: const Size.fromHeight(48),
-        shape: const StadiumBorder(),
-        textStyle: PeelType.button(color: PeelColors.ink)
-            .copyWith(fontSize: 15, fontWeight: FontWeight.w600),
+    return PeelPress(
+      enabled: onPressed != null,
+      child: FilledButton(
+        onPressed: onPressed,
+        style: FilledButton.styleFrom(
+          backgroundColor: background ?? PeelColors.surface,
+          foregroundColor: foreground ?? PeelColors.ink,
+          minimumSize: const Size.fromHeight(48),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          shape: const StadiumBorder(),
+          textStyle: PeelType.button(color: PeelColors.ink)
+              .copyWith(fontSize: 15, fontWeight: FontWeight.w600),
+        ),
+        child: _PillContent(label: label, leading: leading),
       ),
-      child: _PillContent(label: label, leading: leading),
     );
   }
 }
@@ -100,7 +110,7 @@ class _PillContent extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         if (leading != null) ...[leading!, const SizedBox(width: 10)],
-        Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+        Flexible(child: Text(label, textAlign: TextAlign.center)),
         if (trailing != null) ...[const SizedBox(width: 10), trailing!],
       ],
     );
@@ -122,16 +132,17 @@ class RoundIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Close buttons are red, so leaving is never mistaken for going on.
-    final close = icon == Icons.close_rounded;
-    return IconButton(
-      onPressed: onPressed,
-      tooltip: tooltip,
-      icon: Icon(icon, size: 22),
-      style: IconButton.styleFrom(
-        backgroundColor: close ? PeelColors.closeFill : PeelColors.surface,
-        foregroundColor: close ? PeelColors.tagRed : PeelColors.ink,
-        fixedSize: const Size.square(PeelSpace.minTouch),
+    return PeelPress(
+      enabled: onPressed != null,
+      child: IconButton(
+        onPressed: onPressed,
+        tooltip: tooltip,
+        icon: Icon(icon, size: 22),
+        style: IconButton.styleFrom(
+          backgroundColor: PeelColors.surface,
+          foregroundColor: PeelColors.ink,
+          fixedSize: const Size.square(PeelSpace.minTouch),
+        ),
       ),
     );
   }

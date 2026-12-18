@@ -75,6 +75,20 @@ flutter:
   # the material Icons class.
   uses-material-design: true
 
+  fonts:
+    - family: Inter Tight
+      fonts:
+        - asset: assets/google_fonts/InterTight-Regular.ttf
+          weight: 400
+        - asset: assets/google_fonts/InterTight-Medium.ttf
+          weight: 500
+        - asset: assets/google_fonts/InterTight-SemiBold.ttf
+          weight: 600
+        - asset: assets/google_fonts/InterTight-Bold.ttf
+          weight: 700
+        - asset: assets/google_fonts/InterTight-ExtraBold.ttf
+          weight: 800
+
   # Sticker art rendered from the design canvas
   # (tool/render_design_stickers.py, then tool/encode_sticker_assets_test.dart).
   assets:

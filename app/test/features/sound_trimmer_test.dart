@@ -7,6 +7,11 @@ import 'package:peel/features/sound/sound_trimmer.dart';
 void main() {
   setUpAll(() => PeelType.useBrandFonts = false);
 
+  test('clock rounds into the next minute', () {
+    expect(clock(59999), '1:00.0');
+    expect(clock(163250), '2:43.3');
+  });
+
   group('fitPart', () {
     test('keeps the part inside the sound', () {
       expect(fitPart(totalMs: 8000, startMs: 7000, lengthMs: 3000), (
@@ -35,6 +40,8 @@ void main() {
       int total = 10000,
       int start = 2000,
       int length = 4000,
+      double width = 400,
+      Widget? timeline,
     }) async {
       part = (start, length);
       await tester.pumpWidget(
@@ -42,10 +49,11 @@ void main() {
           home: Scaffold(
             body: Center(
               child: SizedBox(
-                width: 400,
+                width: width,
                 child: StatefulBuilder(
                   builder: (context, setState) => SoundTrimmer(
                     totalMs: total,
+                    timeline: timeline,
                     startMs: part.$1,
                     lengthMs: part.$2,
                     minMs: 500,
@@ -96,6 +104,41 @@ void main() {
       await pump(tester, total: 6000, start: 1000, length: 3000);
       await tester.drag(handle('End of the sound'), const Offset(500, 0));
       expect(part, (1000, 5000));
+    });
+
+    testWidgets('a half-second selection in ten minutes stays precise', (
+      tester,
+    ) async {
+      await pump(tester, total: 600000, start: 300000, length: 500, width: 288);
+      final start = handle('Start of the sound');
+      final end = handle('End of the sound');
+      final middle = find.bySemanticsLabel(RegExp('^Chosen part'));
+      for (final control in [start, middle, end]) {
+        expect(tester.getSize(control).width, greaterThanOrEqualTo(48));
+      }
+      // At 288 pt the focused strip spans one second. A quarter of the
+      // strip must add 250 ms, even with a ten-minute source.
+      await tester.drag(end, const Offset(72, 0));
+      expect(part, (300000, 750));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('video overview jumps through the full clip without resizing', (
+      tester,
+    ) async {
+      await pump(
+        tester,
+        total: 60000,
+        start: 0,
+        length: 4000,
+        timeline: const ColoredBox(color: Color(0xFF444444)),
+      );
+      await tester.tap(handle('Jump through the full video'));
+      await tester.pumpAndSettle();
+      expect(part, (28000, 4000));
+      expect(handle('Start of clip'), findsOneWidget);
+      expect(handle('End of clip'), findsOneWidget);
     });
 
     testWidgets('a long sound keeps the part to 10 s', (tester) async {

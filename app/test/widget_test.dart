@@ -12,6 +12,16 @@ import 'package:peel/features/home/home_screen.dart';
 import 'package:peel/core/design/typography.dart';
 import 'package:peel/library/sticker_record.dart';
 import 'package:peel/sticker_engine/sticker_check.dart';
+import 'package:peel/whatsapp/whatsapp_bridge.dart';
+
+class _Bridge extends Fake implements WhatsAppBridge {
+  _Bridge(this.installed);
+  final bool installed;
+
+  @override
+  Future<WhatsAppStatus> status({String? identifier}) async =>
+      WhatsAppStatus(consumerInstalled: installed, businessInstalled: false);
+}
 
 class _FakeLibrary extends LibraryNotifier {
   _FakeLibrary(this.records);
@@ -47,13 +57,17 @@ void main() {
   Future<void> pumpApp(
     WidgetTester tester, {
     List<StickerRecord> stickers = const [],
+    bool installed = true,
   }) async {
     tester.view.physicalSize = const Size(390, 844) * 3;
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
-        overrides: [libraryProvider.overrideWith(() => _FakeLibrary(stickers))],
+        overrides: [
+          libraryProvider.overrideWith(() => _FakeLibrary(stickers)),
+          bridgeProvider.overrideWith((_) => _Bridge(installed)),
+        ],
         child: const PeelApp(warmUp: false),
       ),
     );
@@ -64,25 +78,37 @@ void main() {
     await pumpApp(tester);
 
     expect(find.bySemanticsLabel('Peel'), findsOneWidget);
-    expect(find.bySemanticsLabel('Snap. Peel. Send.'), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^Photo')), findsOneWidget);
-    expect(find.bySemanticsLabel(RegExp('^Video')), findsOneWidget);
-    expect(find.text('Stickers with sound'), findsOneWidget);
-    expect(
-      find.text('No sign-up. Your photos never leave your phone.'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('the sound card opens the New sticker sheet', (tester) async {
-    await pumpApp(tester);
-
-    await tester.tap(find.text('Stickers with sound'));
+    expect(find.text('Make a sticker.'), findsOneWidget);
+    expect(find.text('Choose a photo').hitTestable(), findsOneWidget);
+    expect(find.text('Choose a video').hitTestable(), findsOneWidget);
+    expect(find.text('Camera').hitTestable(), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Laughing face, lol, same'));
     await tester.pumpAndSettle();
-
-    expect(find.text('New sticker.'), findsOneWidget);
-    expect(find.text('Take a photo now'), findsOneWidget);
+    expect(find.bySemanticsLabel('Unimpressed face, nope'), findsOneWidget);
+    expect(find.text('Sound stickers'), findsOneWidget);
+    expect(find.text('No account. Photos stay on your phone.'), findsOneWidget);
   });
+
+  testWidgets(
+    'the sound shortcut explains the steps before choosing a source',
+    (tester) async {
+      await pumpApp(tester);
+
+      await tester.tap(find.text('Sound stickers'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Stickers with sound.'), findsOneWidget);
+      expect(find.text('Take a new photo'), findsOneWidget);
+      await tester.fling(
+        find.text('Choose a video').last,
+        const Offset(0, 140),
+        1250,
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('Sound stickers').hitTestable(), findsOneWidget);
+    },
+  );
 
   testWidgets('with stickers, home becomes My stickers', (tester) async {
     await pumpApp(
@@ -91,15 +117,34 @@ void main() {
     );
 
     expect(find.text('Your peels.'), findsOneWidget);
-    expect(find.text('Send to WhatsApp'), findsOneWidget);
+    expect(find.text('Add to WhatsApp'), findsOneWidget);
 
     // Sending opens the waiting stickers, all ticked, ready for one pack.
-    await tester.tap(find.text('Send to WhatsApp'));
+    await tester.tap(find.text('Add to WhatsApp'));
     await tester.pumpAndSettle();
     expect(find.text('1 sticker waiting'), findsOneWidget);
     expect(find.text('Add 1 to a pack'), findsOneWidget);
     expect(find.text('New sticker'), findsOneWidget);
     expect(find.byIcon(Icons.volume_up_rounded), findsOneWidget);
+  });
+
+  testWidgets('a missing WhatsApp skips pack selection', (tester) async {
+    await pumpApp(tester, installed: false, stickers: [_record('a')]);
+    await tester.tap(find.text('Add to WhatsApp'));
+    await tester.pumpAndSettle();
+    expect(find.text('Get WhatsApp').hitTestable(), findsOneWidget);
+    expect(find.text('Pick stickers.'), findsNothing);
+    expect(find.text('Save to Photos'), findsOneWidget);
+  });
+
+  testWidgets('long press on the logo stays on Home in normal builds', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    await tester.longPress(find.bySemanticsLabel('Peel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(HomeScreen), findsOneWidget);
+    expect(find.textContaining('GoException'), findsNothing);
   });
 
   testWidgets('settings opens the privacy page', (tester) async {
@@ -158,6 +203,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(HomeScreen), findsOneWidget);
     expect(find.text('New sticker.'), findsOneWidget);
+    await tester.fling(
+      find.text('Choose a photo').last,
+      const Offset(0, 190),
+      1200,
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('New sticker.'), findsNothing);
+    expect(find.byType(HomeScreen), findsOneWidget);
   });
 
   testWidgets('the date rail lines up with the real list', (tester) async {

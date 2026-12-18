@@ -1,7 +1,9 @@
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:peel/core/design/theme.dart';
 import 'package:peel/core/design/tokens.dart';
+import 'package:peel/core/design/whatsapp_colors.dart';
 
 /// WCAG 2.x contrast ratio between two opaque colours.
 double contrast(Color a, Color b) {
@@ -13,39 +15,67 @@ double contrast(Color a, Color b) {
 }
 
 void main() {
-  group('Text contrast meets WCAG AA (4.5:1)', () {
+  group('Text contrast meets WCAG AA', () {
     for (final pair in PeelPairs.all) {
       test('${pair.name} ink on ${pair.name} fill', () {
         expect(contrast(pair.ink, pair.fill), greaterThanOrEqualTo(4.5));
       });
     }
 
-    test('muted text on paper', () {
+    test('NEW tag and WhatsApp action labels', () {
       expect(
-        contrast(PeelColors.muted, PeelColors.paper),
+        contrast(PeelColors.white, PeelColors.tagRed),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(
+        contrast(WhatsAppColors.onGreen, WhatsAppColors.green),
         greaterThanOrEqualTo(4.5),
       );
     });
 
-    test('muted text on white surface', () {
-      expect(
-        contrast(PeelColors.muted, PeelColors.surface),
-        greaterThanOrEqualTo(4.5),
-      );
-    });
+    for (final dark in [false, true]) {
+      group(dark ? 'dark' : 'light', () {
+        setUp(() {
+          final original = PeelColors.dark;
+          addTearDown(() => PeelColors.dark = original);
+          PeelColors.dark = dark;
+        });
 
-    test('unselected segment text on the grey track', () {
-      expect(
-        contrast(PeelColors.mutedStrong, PeelColors.track),
-        greaterThanOrEqualTo(4.5),
-      );
-    });
+        test('muted labels and destructive actions on paper and sheets', () {
+          for (final background in [PeelColors.paper, PeelColors.surface]) {
+            expect(
+              contrast(PeelColors.muted, background),
+              greaterThanOrEqualTo(4.5),
+            );
+            expect(
+              contrast(PeelColors.danger, background),
+              greaterThanOrEqualTo(4.5),
+            );
+          }
+          final theme = buildPeelTheme();
+          expect(theme.colorScheme.error, PeelColors.danger);
+          expect(
+            contrast(theme.colorScheme.onError, theme.colorScheme.error),
+            greaterThanOrEqualTo(4.5),
+          );
+        });
 
-    test('white text on the black primary button', () {
-      expect(
-        contrast(PeelColors.surface, PeelColors.ink),
-        greaterThanOrEqualTo(4.5),
-      );
-    });
+        test('segment labels and primary buttons', () {
+          expect(
+            contrast(PeelColors.mutedStrong, PeelColors.track),
+            greaterThanOrEqualTo(4.5),
+          );
+          expect(
+            contrast(PeelColors.surface, PeelColors.ink),
+            greaterThanOrEqualTo(4.5),
+          );
+        });
+
+        test('large WhatsApp heading meets the 3:1 threshold', () {
+          final heading = dark ? WhatsAppColors.green : WhatsAppColors.teal;
+          expect(contrast(heading, PeelColors.paper), greaterThanOrEqualTo(3));
+        });
+      });
+    }
   });
 }

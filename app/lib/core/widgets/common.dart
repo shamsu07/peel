@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../design/tokens.dart';
@@ -21,8 +23,8 @@ class PeelHeader extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: PeelSpace.minTouch,
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: PeelSpace.minTouch),
       child: Row(
         children: [
           RoundIconButton(
@@ -33,11 +35,14 @@ class PeelHeader extends StatelessWidget {
           Expanded(
             child: title == null
                 ? const SizedBox()
-                : Text(
-                    title!,
-                    textAlign: TextAlign.center,
-                    style: PeelType.button(color: PeelColors.ink)
-                        .copyWith(letterSpacing: -0.2),
+                : Semantics(
+                    header: true,
+                    child: Text(
+                      title!,
+                      textAlign: TextAlign.center,
+                      style: PeelType.button(color: PeelColors.ink)
+                          .copyWith(letterSpacing: -0.2),
+                    ),
                   ),
           ),
           SizedBox(
@@ -91,7 +96,7 @@ class _CheckerPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-/// White bottom sheet with grabber, title and close button.
+/// Bottom sheet content. The route keeps its grabber outside the scroller.
 class PeelSheet extends StatelessWidget {
   const PeelSheet({
     super.key,
@@ -109,79 +114,259 @@ class PeelSheet extends StatelessWidget {
     return SafeArea(
       top: false,
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          PeelSpace.gutter,
-          10,
-          PeelSpace.gutter,
-          20 + MediaQuery.viewInsetsOf(context).bottom,
+        padding: EdgeInsets.only(
+          bottom: MediaQuery.viewInsetsOf(context).bottom,
         ),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Center(
-              child: Container(
-                width: 40,
-                height: 5,
-                decoration: ShapeDecoration(
-                  color: PeelColors.hairline,
-                  shape: RoundedSuperellipseBorder(
-                    borderRadius: BorderRadius.circular(3),
+        child: SingleChildScrollView(
+          primary: false,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          padding: const EdgeInsets.fromLTRB(
+            PeelSpace.gutter,
+            0,
+            PeelSpace.gutter,
+            20,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Semantics(
+                      header: true,
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          // Keep whole words together on narrow sheets. The body
+                          // and all controls retain the full system text scale.
+                          final style = PeelType.title(size: 30);
+                          final scaler = MediaQuery.textScalerOf(context)
+                              .clamp(maxScaleFactor: 1.4);
+                          final painter = TextPainter(
+                            text: TextSpan(text: title, style: style),
+                            textScaler: scaler,
+                            textDirection: Directionality.of(context),
+                          )..layout();
+                          final widest = painter.minIntrinsicWidth;
+                          painter.dispose();
+                          return Text(
+                            title,
+                            style: style,
+                            textScaler: widest > box.maxWidth
+                                ? TextScaler.linear(
+                                    (scaler.scale(30) /
+                                            30 *
+                                            (box.maxWidth - 1) /
+                                            widest)
+                                        .clamp(0.8, double.infinity),
+                                  )
+                                : scaler,
+                          );
+                        },
+                      ),
+                    ),
                   ),
-                ),
+                  const SizedBox(width: 8),
+                  const PeelSheetCloseButton(),
+                ],
               ),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: PeelType.title(size: 30)),
-                      if (subtitle != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          subtitle!,
-                          style: PeelType.body().copyWith(fontSize: 15),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-                IconButton(
-                  onPressed: () => Navigator.of(context).pop(),
-                  tooltip: 'Close',
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                  style: IconButton.styleFrom(
-                    backgroundColor: PeelColors.closeFill,
-                    foregroundColor: PeelColors.tagRed,
-                    fixedSize: const Size.square(PeelSpace.minTouch),
-                  ),
-                ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 4),
+                Text(subtitle!, style: PeelType.body().copyWith(fontSize: 15)),
               ],
-            ),
-            const SizedBox(height: 16),
-            child,
-          ],
+              const SizedBox(height: 16),
+              child,
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
+class PeelSheetCloseButton extends StatelessWidget {
+  const PeelSheetCloseButton({super.key});
+
+  @override
+  Widget build(BuildContext context) => IconButton(
+    onPressed: () => Navigator.of(context).pop(),
+    tooltip: 'Close',
+    icon: const Icon(Icons.close_rounded, size: 20),
+    style: IconButton.styleFrom(
+      backgroundColor: PeelColors.paper,
+      foregroundColor: PeelColors.ink,
+      fixedSize: const Size.square(PeelSpace.minTouch),
+    ),
+  );
+}
+
 Future<T?> showPeelSheet<T>(BuildContext context, WidgetBuilder builder) =>
     showModalBottomSheet<T>(
       context: context,
+      useSafeArea: true,
       isScrollControlled: true,
+      showDragHandle: true,
+      sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : const AnimationStyle(
+              duration: Duration(milliseconds: 285),
+              reverseDuration: Duration(milliseconds: 205),
+            ),
       backgroundColor: PeelColors.surface,
-      barrierColor: const Color(0x6B111113),
+      barrierColor: const Color(0x80111113),
       shape: const RoundedSuperellipseBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
       ),
-      builder: builder,
+      clipBehavior: Clip.antiAlias,
+      builder: (context) => ScrollConfiguration(
+        // The app's always-scrollable bounce consumes the sheet's drag even
+        // when all rows fit. Only a list with more content should own swipes.
+        behavior: ScrollConfiguration.of(
+          context,
+        ).copyWith(physics: const ClampingScrollPhysics(), overscroll: false),
+        child: _SheetDrag(
+          child: _SheetFeedback(child: Builder(builder: builder)),
+        ),
+      ),
     );
+
+/// For tall sheets the scroller wins the vertical gesture. Pass a pull made
+/// *from* its top edge to the sheet's own transition. Scrolling back to the
+/// top from farther down, flinging a list, and horizontal trims stay local.
+class _SheetDrag extends StatefulWidget {
+  const _SheetDrag({required this.child});
+  final Widget child;
+
+  @override
+  State<_SheetDrag> createState() => _SheetDragState();
+}
+
+class _SheetDragState extends State<_SheetDrag> {
+  DragStartDetails? _start;
+  BottomSheet? _sheet;
+
+  bool _atTop(ScrollStartNotification event) {
+    if (event.metrics.extentBefore > 0 || event.context == null) return false;
+    // A picker grid can be at its first row while the sheet itself has
+    // scrolled. In that case a drag mustn't throw away the selection.
+    final scroller = Scrollable.maybeOf(event.context!, axis: Axis.vertical);
+    if (scroller == null) return true;
+    final outer = Scrollable.maybeOf(scroller.context, axis: Axis.vertical);
+    return outer == null || outer.position.extentBefore == 0;
+  }
+
+  void _finish(DragEndDetails? details) {
+    _start = null;
+    final sheet = _sheet;
+    _sheet = null;
+    if (sheet == null || ModalRoute.of(context)?.isCurrent != true) return;
+    final controller = sheet.animationController!;
+    final close =
+        details != null &&
+        ((details.primaryVelocity ?? 0) > 700 || controller.value < 0.7);
+    sheet.onDragEnd?.call(details ?? DragEndDetails(), isClosing: close);
+    if (close) {
+      sheet.onClosing();
+    } else {
+      controller.forward();
+    }
+  }
+
+  bool _scroll(ScrollNotification event) {
+    if (event.metrics.axisDirection != AxisDirection.down) return false;
+    if (event is ScrollStartNotification) {
+      _start = event.dragDetails != null && _atTop(event)
+          ? event.dragDetails
+          : null;
+    } else if (event is ScrollUpdateNotification) {
+      // A reversal gives control back to the list, as does a cancelled pull.
+      _finish(null);
+    } else if (event is OverscrollNotification &&
+        event.dragDetails != null &&
+        event.overscroll < 0 &&
+        _start != null &&
+        ModalRoute.of(context)?.isCurrent == true) {
+      if (_sheet == null) {
+        _sheet = context.findAncestorWidgetOfExactType<BottomSheet>();
+        _sheet?.onDragStart?.call(_start!);
+      }
+      final controller = _sheet?.animationController;
+      if (controller != null) {
+        controller.value += event.overscroll / context.size!.height;
+      }
+    } else if (event is ScrollEndNotification) {
+      _finish(event.dragDetails);
+    }
+    return false;
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      NotificationListener<ScrollNotification>(
+        onNotification: _scroll,
+        child: widget.child,
+      );
+}
+
+/// A Scaffold's snackbar sits behind a modal route. Keep copy/save results
+/// inside the sheet, clear of the action rows, and dismiss with the sheet.
+class _SheetFeedback extends StatefulWidget {
+  const _SheetFeedback({required this.child});
+  final Widget child;
+
+  @override
+  State<_SheetFeedback> createState() => _SheetFeedbackState();
+}
+
+class _SheetFeedbackState extends State<_SheetFeedback> {
+  Timer? _timer;
+  SnackBar? _notice;
+
+  void show(SnackBar notice) {
+    _timer?.cancel();
+    setState(() => _notice = notice);
+    _timer = Timer(notice.duration, () => setState(() => _notice = null));
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Stack(
+    children: [
+      widget.child,
+      Positioned(
+        top: 22,
+        left: 16,
+        right: 16,
+        child: IgnorePointer(
+          child: AnimatedSwitcher(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 150),
+            child: _notice == null
+                ? null
+                : Semantics(
+                    key: ObjectKey(_notice),
+                    liveRegion: true,
+                    child: Material(
+                      color: _notice!.backgroundColor,
+                      shape: _notice!.shape,
+                      child: Padding(
+                        padding: _notice!.padding!,
+                        child: _notice!.content,
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ),
+    ],
+  );
+}
 
 /// A tinted note, e.g. the "squeezed to fit" explanation.
 class PeelNote extends StatelessWidget {
@@ -259,10 +444,12 @@ class PeelChip extends StatelessWidget {
               Icon(icon, size: 15, color: fg),
               const SizedBox(width: 6),
             ],
-            Text(
-              label,
-              style: PeelType.caption(color: fg)
-                  .copyWith(fontSize: 13, fontWeight: FontWeight.w700),
+            Flexible(
+              child: Text(
+                label,
+                style: PeelType.caption(color: fg)
+                    .copyWith(fontSize: 13, fontWeight: FontWeight.w700),
+              ),
             ),
           ],
         ),
@@ -287,52 +474,67 @@ class _ReadyPillState extends State<ReadyPill> {
   @override
   Widget build(BuildContext context) {
     const pair = PeelPairs.mint;
+    final duration = MediaQuery.disableAnimationsOf(context)
+        ? Duration.zero
+        : const Duration(milliseconds: 180);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Material(
-          color: pair.fill,
-          shape: const StadiumBorder(),
-          child: InkWell(
-            customBorder: const StadiumBorder(),
-            onTap: () => setState(() => _open = !_open),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 24,
-                    height: 24,
-                    decoration: const BoxDecoration(
-                      color: PeelColors.white,
-                      shape: BoxShape.circle,
+        Semantics(
+          button: true,
+          expanded: _open,
+          child: Material(
+            color: pair.fill,
+            shape: const StadiumBorder(),
+            child: InkWell(
+              customBorder: const StadiumBorder(),
+              onTap: () => setState(() => _open = !_open),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 14, 12),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 24,
+                      height: 24,
+                      decoration: const BoxDecoration(
+                        color: PeelColors.white,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        Icons.check_rounded,
+                        size: 16,
+                        color: pair.ink,
+                      ),
                     ),
-                    child: Icon(Icons.check_rounded, size: 16, color: pair.ink),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'Ready for WhatsApp',
-                    style: PeelType.caption(color: pair.ink)
-                        .copyWith(fontSize: 14, fontWeight: FontWeight.w700),
-                  ),
-                  const SizedBox(width: 4),
-                  AnimatedRotation(
-                    turns: _open ? 0.5 : 0,
-                    duration: const Duration(milliseconds: 180),
-                    child: Icon(
-                      Icons.expand_more_rounded,
-                      size: 18,
-                      color: pair.ink,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        'Ready for WhatsApp',
+                        textAlign: TextAlign.center,
+                        style: PeelType.caption(
+                          color: pair.ink,
+                        ).copyWith(fontSize: 14, fontWeight: FontWeight.w700),
+                      ),
                     ),
-                  ),
-                ],
+                    const SizedBox(width: 4),
+                    AnimatedRotation(
+                      turns: _open ? 0.5 : 0,
+                      duration: duration,
+                      child: Icon(
+                        Icons.expand_more_rounded,
+                        size: 18,
+                        color: pair.ink,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
         ),
         AnimatedSize(
-          duration: const Duration(milliseconds: 180),
+          duration: duration,
           child: _open
               ? Container(
                   margin: const EdgeInsets.only(top: 10),
@@ -362,10 +564,12 @@ class _ReadyPillState extends State<ReadyPill> {
                                 color: pair.ink,
                               ),
                               const SizedBox(width: 8),
-                              Text(
-                                c,
-                                style: PeelType.body(color: PeelColors.ink)
-                                    .copyWith(fontSize: 14),
+                              Expanded(
+                                child: Text(
+                                  c,
+                                  style: PeelType.body(color: PeelColors.ink)
+                                      .copyWith(fontSize: 14),
+                                ),
                               ),
                             ],
                           ),
@@ -483,17 +687,25 @@ void showPeelSnack(
   Duration duration = const Duration(seconds: 3),
   SnackTone? tone,
 }) {
+  final notice = peelSnackBar(
+    message,
+    actionLabel: actionLabel,
+    onAction: onAction,
+    duration: duration,
+    tone: tone,
+  );
+  final sheet = context.findAncestorStateOfType<_SheetFeedbackState>();
+  if (sheet != null && actionLabel == null) {
+    sheet.show(notice);
+    return;
+  }
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(
-      peelSnackBar(
-        message,
-        actionLabel: actionLabel,
-        onAction: onAction,
-        duration: duration,
-        tone: tone,
-      ),
-      snackBarAnimationStyle: peelSnackMotion,
+      notice,
+      snackBarAnimationStyle: MediaQuery.disableAnimationsOf(context)
+          ? AnimationStyle.noAnimation
+          : peelSnackMotion,
     );
 }
 

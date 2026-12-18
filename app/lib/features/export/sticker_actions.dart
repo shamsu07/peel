@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:gal/gal.dart';
 import 'package:path_provider/path_provider.dart';
@@ -17,8 +18,53 @@ import '../../sticker_engine/sticker_check.dart';
 import '../../whatsapp/exporter.dart';
 import 'pack_picker.dart';
 
-/// Things you can do with a finished sticker, shared by Ready, Sent and the
-/// sticker details sheet.
+/// Check before asking for a pack name. If the status query itself fails,
+/// let the normal handoff make the final call.
+Future<bool> checkWhatsApp(
+  BuildContext context,
+  WidgetRef ref, {
+  String? id,
+}) async {
+  try {
+    final status = await ref.read(bridgeProvider).status();
+    if (!context.mounted) return false;
+    if (!status.anyInstalled) {
+      context.push(id == null ? Routes.noWhatsApp : Routes.noWhatsAppFor(id));
+      return false;
+    }
+  } on PlatformException {
+    // Some platform versions cannot report installer status.
+  } on MissingPluginException {
+    // An older bridge can still support adding the pack.
+  }
+  return context.mounted;
+}
+
+Future<void> openWhatsApp(
+  BuildContext context,
+  WidgetRef ref, {
+  bool store = false,
+  bool? business,
+}) async {
+  final bridge = ref.read(bridgeProvider);
+  try {
+    final opened = await (store
+        ? bridge.openStore(business: business)
+        : bridge.open());
+    if (opened) return;
+  } on PlatformException {
+    // Explain how to continue manually below.
+  } on MissingPluginException {
+    // The platform may lack the shortcut.
+  }
+  if (!context.mounted) return;
+  showPeelSnack(
+    context,
+    store
+        ? 'Couldn’t open the store. Search for WhatsApp in your app store.'
+        : 'Couldn’t open WhatsApp. Try opening it from your home screen.',
+  );
+}
 
 /// Asks which pack the sticker joins (skipped when there's none to join),
 /// then sends it. With [again], re-sends the pack it's already in (e.g. to
@@ -30,6 +76,10 @@ Future<void> sendToWhatsApp(
   bool openSentScreen = true,
   bool again = false,
 }) async {
+  if (!await checkWhatsApp(context, ref, id: record.id) || !context.mounted) {
+    return;
+  }
+  final library = ref.read(libraryProvider.notifier);
   final exporter = await ref.read(exporterProvider.future);
   final SendResult result;
   if (again) {
@@ -37,23 +87,24 @@ Future<void> sendToWhatsApp(
   } else {
     if (!context.mounted) return;
     final choice = await choosePack(context, ref, kind: record.kind);
-    if (choice == null) return;
+    if (choice == null || !context.mounted) return;
     result = await exporter.send(
       [record],
       packIdentifier: choice.identifier,
       newPackName: choice.name,
     );
   }
-  await ref.read(libraryProvider.notifier).reload();
+  await library.reload();
   if (!context.mounted) return;
   switch (result.outcome) {
     case SendOutcome.sent:
+      HapticFeedback.lightImpact();
       if (openSentScreen) {
         context.pushReplacement(Routes.sent(record.id));
       } else {
         showPeelSnack(
           context,
-          result.packName == null
+          result.packName == null || Platform.isIOS
               ? 'Sent to WhatsApp.'
               : 'Added to ${result.packName} in WhatsApp.',
         );
@@ -81,14 +132,13 @@ Future<void> addSoundInWhatsApp(
   WidgetRef ref,
   StickerRecord record,
 ) async {
+  final library = ref.read(libraryProvider.notifier);
   final exporter = await ref.read(exporterProvider.future);
   final result = await exporter.addSound(record);
-  await ref.read(libraryProvider.notifier).reload();
+  await library.reload();
   if (!context.mounted) return;
   showPeelSnack(context, switch (result.outcome) {
-    SendOutcome.sent when exporter.updatesMakeCopies =>
-      'WhatsApp got a new copy of the pack with the sound. You can remove '
-          'the old one there.',
+    SendOutcome.sent when exporter.updatesMakeCopies => 'Sent a copy with sound to WhatsApp. Save it there before removing the old pack.',
     SendOutcome.sent => 'Sound added. Tap the sticker in WhatsApp to hear it.',
     SendOutcome.notInstalled => 'WhatsApp isn’t installed.',
     SendOutcome.cancelled => 'Not added. Try again from the sticker.',
@@ -96,13 +146,13 @@ Future<void> addSoundInWhatsApp(
   });
 }
 
-Future<void> saveToPhotos(
+Future<bool> saveToPhotos(
   BuildContext context,
   WidgetRef ref,
   StickerRecord record,
 ) async {
-  final library = await ref.read(libraryStoreProvider.future);
   try {
+    final library = await ref.read(libraryStoreProvider.future);
     if (!await Gal.hasPermission() && !await Gal.requestPermission()) {
       if (context.mounted) {
         showPeelSnack(
@@ -110,7 +160,7 @@ Future<void> saveToPhotos(
           'Peel can’t save to Photos. Allow it in Settings.',
         );
       }
-      return;
+      return false;
     }
     // Saves with add-only access (no album): that needs one "Allow" and
     // works with Limited Photos access, which album saving would keep
@@ -126,18 +176,57 @@ Future<void> saveToPhotos(
     } else {
       await Gal.putImage(library.file(record.previewFile).path);
     }
-    if (context.mounted) showPeelSnack(context, 'Saved to Photos.');
-  } on GalException catch (e) {
     if (context.mounted) {
-      showPeelSnack(context, 'Couldn’t save: ${e.type.message}');
+      HapticFeedback.lightImpact();
+      showPeelSnack(context, 'Saved to Photos.');
     }
+    return true;
+  } catch (e) {
+    if (context.mounted) {
+      final message = e is GalException ? e.type.message : 'Please try again.';
+      showPeelSnack(context, 'Couldn’t save to Photos. $message');
+    }
+    return false;
   }
 }
 
 /// Shares a sticker to another app. A sticker with sound goes as its video
 /// (with the sound): a WebP image can't carry sound, and chat apps turn a
 /// shared WebP into a silent sticker. Others go as the sticker image.
-Future<void> shareSticker(WidgetRef ref, StickerRecord record) async {
+Future<void> shareSticker(
+  BuildContext context,
+  WidgetRef ref,
+  StickerRecord record,
+) async {
+  try {
+    final file = await _shareFile(ref, record);
+    if (!context.mounted) return;
+    final render = context.findRenderObject() as RenderBox?;
+    final result = await SharePlus.instance.share(
+      ShareParams(
+        files: [file],
+        sharePositionOrigin: render == null
+            ? null
+            : render.localToGlobal(Offset.zero) & render.size,
+      ),
+    );
+    if (result.status == ShareResultStatus.unavailable && context.mounted) {
+      showPeelSnack(
+        context,
+        'Sharing isn’t available here. Try Save to Photos.',
+      );
+    }
+  } catch (_) {
+    if (context.mounted) {
+      showPeelSnack(
+        context,
+        'Couldn’t share this sticker. Try Save to Photos.',
+      );
+    }
+  }
+}
+
+Future<XFile> _shareFile(WidgetRef ref, StickerRecord record) async {
   final library = await ref.read(libraryStoreProvider.future);
   final video = record.handoffVideo;
   final XFile file;
@@ -157,7 +246,7 @@ Future<void> shareSticker(WidgetRef ref, StickerRecord record) async {
   } else {
     file = XFile(library.file(record.webpFile).path, mimeType: 'image/webp');
   }
-  await SharePlus.instance.share(ShareParams(files: [file]));
+  return file;
 }
 
 /// The label for the share action: says when it shares a video.
@@ -191,11 +280,11 @@ Future<bool> copySticker(
 ) async {
   final kind = copyKindFor(record);
   if (kind == null) return false;
-  final library = await ref.read(libraryStoreProvider.future);
-  final native = ref.read(nativeProvider);
-  final webp = library.file(record.webpFile).path;
   var ok = false;
   try {
+    final native = ref.read(nativeProvider);
+    final library = await ref.read(libraryStoreProvider.future);
+    final webp = library.file(record.webpFile).path;
     if (kind == CopyKind.gif) {
       final tmp = await getTemporaryDirectory();
       final gif = '${tmp.path}/peel_copy.gif';
@@ -212,6 +301,7 @@ Future<bool> copySticker(
     ok = false;
   }
   if (context.mounted) {
+    if (ok) HapticFeedback.lightImpact();
     showPeelSnack(
       context,
       !ok

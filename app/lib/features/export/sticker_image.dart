@@ -41,7 +41,8 @@ class StickerImage extends ConsumerWidget {
     // the eye can tell on a sticker, and far less memory than 3x).
     final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0);
     final pixels = _bucket((size ?? 110) * dpr);
-    final file = animate ? record.webpFile : record.previewFile;
+    final play = animate && !MediaQuery.disableAnimationsOf(context);
+    final file = play ? record.webpFile : record.previewFile;
     return Image.file(
       File(library.file(file).path),
       width: size,
@@ -57,7 +58,11 @@ class StickerImage extends ConsumerWidget {
   }
 
   static String _describe(StickerRecord r) {
-    final kind = r.source == StickerSource.video ? 'Moving sticker' : 'Sticker';
+    final kind = r.accessibilityText.isNotEmpty
+        ? r.accessibilityText
+        : r.source == StickerSource.video
+        ? 'Moving sticker'
+        : 'Photo sticker';
     return r.hasSound ? '$kind, with sound' : kind;
   }
 }

@@ -15,6 +15,21 @@ import UIKit
     if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "WhatsAppBridge") {
       WhatsAppBridge.register(with: registrar)
     }
+    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "PeelSystem") {
+      let channel = FlutterMethodChannel(
+        name: "peel/system", binaryMessenger: registrar.messenger())
+      channel.setMethodCallHandler { call, result in
+        guard call.method == "openAppSettings" else {
+          result(FlutterMethodNotImplemented)
+          return
+        }
+        guard let url = URL(string: UIApplication.openSettingsURLString) else {
+          result(false)
+          return
+        }
+        UIApplication.shared.open(url) { opened in result(opened) }
+      }
+    }
   }
 }
 

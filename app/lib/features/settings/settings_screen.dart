@@ -1,17 +1,19 @@
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../app_state.dart';
 import '../../core/build_info.dart';
 import '../../core/appearance.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/routing/routes.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/peel_press.dart';
 import '../export/sound_note.dart';
+import '../export/sticker_actions.dart';
 import '../../whatsapp/whatsapp_bridge.dart';
 
 /// Settings: grouped sections of rows, the pattern people know from their
@@ -24,25 +26,21 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  WhatsAppStatus? _status;
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
-    ref
-        .read(bridgeProvider)
-        .status()
-        .then((s) {
-          if (mounted) setState(() => _status = s);
-        })
-        .catchError((_) {});
+    _lifecycle = AppLifecycleListener(
+      onResume: () => ref.invalidate(whatsAppStatusProvider),
+    );
   }
 
-  String _installed(bool? yes) => switch (yes) {
-    null => 'Checking…',
-    true => 'Installed',
-    false => 'Not installed',
-  };
+  @override
+  void dispose() {
+    _lifecycle.dispose();
+    super.dispose();
+  }
 
   /// Android only: [version] if it's too old to play sticker sounds.
   String? _tooOld(String? version) =>
@@ -54,10 +52,37 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final status = _status;
-    final consumerOld = _tooOld(status?.consumerVersion);
-    final businessOld = _tooOld(status?.businessVersion);
-    void update() => ref.read(bridgeProvider).openStore();
+    final check = ref.watch(whatsAppStatusProvider);
+    final status = check.value;
+    final appearance = ref.watch(appearanceProvider);
+
+    Widget appRow({required bool business}) {
+      final name = business ? 'WhatsApp Business' : 'WhatsApp';
+      final installed = business
+          ? status?.businessInstalled
+          : status?.consumerInstalled;
+      final old = _tooOld(
+        business ? status?.businessVersion : status?.consumerVersion,
+      );
+      final offerStore = installed == false || old != null;
+      return SettingsRow(
+        icon: business ? Icons.storefront_rounded : Icons.chat_bubble_rounded,
+        pair: business ? PeelPairs.sky : PeelPairs.mint,
+        title: name,
+        subtitle: old != null ? 'Update to play sticker sounds.' : null,
+        value: switch (installed) {
+          null => check.isLoading ? 'Checking…' : 'Check again',
+          true => old == null ? 'Installed' : 'Update',
+          false => 'Get app',
+        },
+        onTap: offerStore
+            ? () => openWhatsApp(context, ref, store: true, business: business)
+            : installed == null && !check.isLoading
+            ? () => ref.invalidate(whatsAppStatusProvider)
+            : null,
+      );
+    }
+
     return Scaffold(
       body: SafeArea(
         child: ListView(
@@ -72,7 +97,11 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             const SizedBox(height: 16),
             Semantics(
               header: true,
-              child: Text('Settings', style: PeelType.title()),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerLeft,
+                child: Text('Settings', style: PeelType.title()),
+              ),
             ),
             const SizedBox(height: 24),
             SettingsGroup(
@@ -86,9 +115,12 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                         Expanded(
                           child: _AppearanceOption(
                             appearance: a,
-                            selected: ref.watch(appearanceProvider) == a,
-                            onTap: () =>
-                                ref.read(appearanceProvider.notifier).set(a),
+                            selected: appearance == a,
+                            onTap: () {
+                              if (appearance == a) return;
+                              HapticFeedback.selectionClick();
+                              ref.read(appearanceProvider.notifier).set(a);
+                            },
                           ),
                         ),
                     ],
@@ -99,37 +131,17 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             SettingsGroup(
               title: 'WhatsApp',
               children: [
-                SettingsRow(
-                  icon: Icons.chat_bubble_rounded,
-                  pair: PeelPairs.mint,
-                  title: 'WhatsApp',
-                  subtitle: consumerOld == null
-                      ? null
-                      : 'Version $consumerOld can’t play sticker sounds. '
-                            'Tap to update.',
-                  value: _installed(status?.consumerInstalled),
-                  onTap: consumerOld == null ? null : update,
-                ),
-                if (Platform.isAndroid)
+                appRow(business: false),
+                if (Platform.isAndroid) appRow(business: true),
+                if (status?.anyInstalled == true)
                   SettingsRow(
-                    icon: Icons.storefront_rounded,
-                    pair: PeelPairs.sky,
-                    title: 'WhatsApp Business',
-                    subtitle: businessOld == null
-                        ? null
-                        : 'Version $businessOld can’t play sticker sounds. '
-                              'Tap to update.',
-                    value: _installed(status?.businessInstalled),
-                    onTap: businessOld == null ? null : update,
+                    icon: Icons.north_east_rounded,
+                    pair: PeelPairs.butter,
+                    title: status!.consumerInstalled
+                        ? 'Open WhatsApp'
+                        : 'Open WhatsApp Business',
+                    onTap: () => openWhatsApp(context, ref),
                   ),
-                SettingsRow(
-                  icon: Icons.north_east_rounded,
-                  pair: PeelPairs.butter,
-                  title: 'Open WhatsApp',
-                  onTap: status?.anyInstalled == true
-                      ? () => ref.read(bridgeProvider).open()
-                      : null,
-                ),
               ],
             ),
             SettingsGroup(
@@ -201,10 +213,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
             Center(
               child: Text(
                 'Made for WhatsApp stickers',
-                style: PeelType.caption().copyWith(
-                  fontSize: 12,
-                  color: PeelColors.muted.withValues(alpha: 0.7),
-                ),
+                style: PeelType.caption(),
               ),
             ),
           ],
@@ -235,17 +244,22 @@ class SettingsGroup extends StatelessWidget {
               child: Text(
                 title.toUpperCase(),
                 style: PeelType.caption().copyWith(
-                  fontSize: 12,
+                  fontSize: 13,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.8,
                 ),
               ),
             ),
           ),
-          ClipRSuperellipse(
-            borderRadius: BorderRadius.circular(20),
-            child: ColoredBox(
-              color: PeelColors.surface,
+          Material(
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            color: PeelColors.surface,
+            child: Semantics(
+              container: true,
+              explicitChildNodes: true,
               child: Column(
                 children: [
                   for (var i = 0; i < children.length; i++) ...[
@@ -291,61 +305,70 @@ class SettingsRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final enabled = onTap != null || value != null;
-    return InkWell(
-      onTap: onTap,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 56),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 12, 10),
-          child: Row(
-            children: [
-              Container(
-                width: 36,
-                height: 36,
-                decoration: ShapeDecoration(
-                  color: pair.fill,
-                  shape: RoundedSuperellipseBorder(
-                    borderRadius: BorderRadius.circular(11),
-                  ),
-                ),
-                child: Icon(icon, size: 20, color: pair.ink),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style:
-                          PeelType.body(
-                            color: enabled ? PeelColors.ink : PeelColors.muted,
-                          ).copyWith(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            height: 1.25,
-                          ),
+    final stacked =
+        MediaQuery.textScalerOf(context).scale(15) > 18 ||
+        MediaQuery.sizeOf(context).width < 360;
+    final detail = Text(
+      value ?? '',
+      style: PeelType.caption().copyWith(fontSize: 15),
+    );
+    return Semantics(
+      container: true,
+      button: onTap != null,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(14, 11, 12, 11),
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: ShapeDecoration(
+                    color: pair.fill,
+                    shape: RoundedSuperellipseBorder(
+                      borderRadius: BorderRadius.circular(11),
                     ),
-                    if (subtitle != null)
-                      Text(
-                        subtitle!,
-                        style: PeelType.caption().copyWith(fontSize: 13),
-                      ),
-                  ],
+                  ),
+                  child: Icon(icon, size: 20, color: pair.ink),
                 ),
-              ),
-              if (value != null)
-                Text(value!, style: PeelType.caption().copyWith(fontSize: 15)),
-              if (onTap != null)
-                Padding(
-                  padding: EdgeInsets.only(left: 4),
-                  child: Icon(
-                    Icons.chevron_right_rounded,
-                    color: PeelColors.muted,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: PeelType.body(color: PeelColors.ink).copyWith(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w600,
+                          height: 1.25,
+                        ),
+                      ),
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 3),
+                        Text(subtitle!, style: PeelType.caption()),
+                      ],
+                      if (value != null && stacked) detail,
+                    ],
                   ),
                 ),
-            ],
+                if (value != null && !stacked) ...[
+                  const SizedBox(width: 8),
+                  detail,
+                ],
+                if (onTap != null)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4),
+                    child: Icon(
+                      Icons.chevron_right_rounded,
+                      color: PeelColors.muted,
+                    ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -447,7 +470,10 @@ class InfoPage extends StatelessWidget {
             ),
             const SizedBox(height: 20),
             for (final (heading, body) in sections) ...[
-              Text(heading, style: PeelType.label()),
+              Semantics(
+                header: true,
+                child: Text(heading, style: PeelType.label()),
+              ),
               const SizedBox(height: 6),
               Text(body, style: PeelType.body()),
               const SizedBox(height: 20),
@@ -521,35 +547,47 @@ class _AppearanceOption extends StatelessWidget {
       label: appearance == Appearance.system
           ? 'Auto: match the phone'
           : '$label mode',
+      inMutuallyExclusiveGroup: true,
       excludeSemantics: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          margin: const EdgeInsets.symmetric(horizontal: 4),
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: ShapeDecoration(
-            color: selected ? PeelColors.paper : Colors.transparent,
-            shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(18),
-              side: BorderSide(
-                color: selected ? PeelColors.ink : PeelColors.hairline,
-                width: selected ? 2 : 1,
-              ),
-            ),
-          ),
-          child: Column(
-            children: [
-              SizedBox(height: 48, child: Center(child: art)),
-              const SizedBox(height: 6),
-              Text(
-                label,
-                style: PeelType.caption(color: PeelColors.ink).copyWith(
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+      onTap: onTap,
+      child: PeelPress(
+        enabled: !selected,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(18),
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 160),
+            margin: const EdgeInsets.symmetric(horizontal: 4),
+            padding: const EdgeInsets.symmetric(vertical: 12),
+            decoration: ShapeDecoration(
+              color: selected ? PeelColors.paper : Colors.transparent,
+              shape: RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.circular(18),
+                side: BorderSide(
+                  color: selected ? PeelColors.ink : PeelColors.hairline,
+                  width: selected ? 2 : 1,
                 ),
               ),
-            ],
+            ),
+            child: Column(
+              children: [
+                SizedBox(
+                  height: 48,
+                  child: Center(
+                    child: FittedBox(fit: BoxFit.scaleDown, child: art),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  label,
+                  style: PeelType.caption(color: PeelColors.ink).copyWith(
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

@@ -7,6 +7,9 @@ import 'tokens.dart';
 /// Serif italic for text on stickers only.
 ///
 abstract final class PeelType {
+  // One bundled family lets copyWith(fontWeight: ...) select the real face.
+  static const family = 'Inter Tight';
+
   /// Tests turn this off so no fonts are fetched over the network.
   static bool useBrandFonts = true;
 
@@ -17,22 +20,22 @@ abstract final class PeelType {
     double trackingEm = 0,
     Color? color,
   }) {
-    final base = TextStyle(
+    return TextStyle(
+      fontFamily: useBrandFonts ? family : null,
       fontSize: size,
       fontWeight: weight,
       height: height,
       letterSpacing: size * trackingEm,
       color: color ?? PeelColors.ink,
     );
-    return useBrandFonts ? GoogleFonts.interTight(textStyle: base) : base;
   }
 
   /// "Snap. Peel. Send." Headlines end in a full stop.
   static TextStyle display({Color? color}) => _interTight(
     size: 72,
     weight: FontWeight.w800,
-    height: 0.88,
-    trackingEm: -0.055,
+    height: 0.96,
+    trackingEm: -0.013,
     color: color ?? PeelColors.ink,
   );
 
@@ -40,8 +43,8 @@ abstract final class PeelType {
   static TextStyle title({double size = 40, Color? color}) => _interTight(
     size: size,
     weight: FontWeight.w800,
-    height: 1.0,
-    trackingEm: -0.05,
+    height: 1.08,
+    trackingEm: -0.012,
     color: color ?? PeelColors.ink,
   );
 
@@ -53,14 +56,14 @@ abstract final class PeelType {
     size: 28,
     weight: FontWeight.w800,
     height: 1.0,
-    trackingEm: -0.04,
+    trackingEm: -0.01,
     color: color ?? PeelColors.ink,
   );
 
   static TextStyle label({Color? color}) => _interTight(
     size: 17,
     weight: FontWeight.w800,
-    trackingEm: -0.02,
+    trackingEm: -0.008,
     color: color ?? PeelColors.ink,
   );
 

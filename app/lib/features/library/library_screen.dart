@@ -1,25 +1,27 @@
+import 'dart:async';
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_state.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/whatsapp_colors.dart';
 import '../../core/design/typography.dart';
-import '../../core/routing/routes.dart';
 import '../../core/widgets/common.dart';
-import '../../core/widgets/pill_buttons.dart';
+import '../../core/widgets/die_cut_card.dart';
+import '../../core/widgets/peel_press.dart';
 import '../../library/sticker_record.dart';
 import '../../sticker_engine/sticker_check.dart';
 import '../../whatsapp/pack_models.dart';
 import '../create/start.dart';
+import '../export/sticker_actions.dart';
 import '../export/sticker_image.dart';
 import 'date_scrubber.dart';
 import 'pending_sheet.dart';
 import 'sticker_detail_sheet.dart';
-import '../home/update_chip.dart';
+import '../home/home_header.dart';
 
 /// "My stickers." Home once the user has made a sticker (canvas: Home · my
 /// stickers). Packs sit in a row on top (tap one to see just its
@@ -33,17 +35,36 @@ class LibraryScreen extends ConsumerStatefulWidget {
   ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
 }
 
-class _LibraryScreenState extends ConsumerState<LibraryScreen> {
+class _LibraryScreenState extends ConsumerState<LibraryScreen>
+    with WidgetsBindingObserver {
   bool _sending = false;
   List<PackEntry> _packs = const [];
   final _scroll = ScrollController();
 
-  /// Space under the list, so the last stickers clear the New sticker
-  /// button.
-  static const _bottomSpace = 140.0;
+  // Date groups also change while the library stays open.
+  Timer? _midnight;
+
+  void _scheduleRollover() {
+    _midnight?.cancel();
+    final now = DateTime.now();
+    final tomorrow = DateTime(now.year, now.month, now.day + 1);
+    _midnight = Timer(tomorrow.difference(now), _refreshDates);
+  }
+
+  void _refreshDates() {
+    _scheduleRollover();
+    setState(() {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshDates();
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _midnight?.cancel();
     _scroll.dispose();
     super.dispose();
   }
@@ -51,6 +72,8 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _scheduleRollover();
     _loadPacks();
   }
 
@@ -62,19 +85,36 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   /// Packs in WhatsApp that hold at least one of the user's stickers.
   Future<void> _loadPacks() async {
+    final records = widget.stickers;
+    final ids = {for (final r in records) ?r.packIdentifier};
+    if (ids.isEmpty) {
+      _packs = const [];
+      return;
+    }
     final store = await ref.read(packStoreProvider.future);
-    final ids = {for (final r in widget.stickers) r.packIdentifier};
     final packs = (await store.load()).packs.reversed
         .where((p) => p.inWhatsApp && ids.contains(p.identifier))
         .toList();
-    if (!mounted) return;
+    if (!mounted || !identical(records, widget.stickers)) return;
     setState(() => _packs = packs);
   }
 
   Future<void> _sendNew() async {
     setState(() => _sending = true);
-    await sendWaitingStickers(context, ref);
-    if (mounted) setState(() => _sending = false);
+    try {
+      if (widget.stickers.length == 1) {
+        await sendToWhatsApp(
+          context,
+          ref,
+          widget.stickers.single,
+          openSentScreen: false,
+        );
+      } else {
+        await sendWaitingStickers(context, ref);
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   /// The stickers grouped by when they were made, newest first.
@@ -88,20 +128,23 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   }
 
   /// Every sticker, under date headings.
-  List<Widget> _stickerSections(Map<String, List<StickerRecord>> groups) {
+  List<Widget> _stickerSections(
+    Map<String, List<StickerRecord>> groups,
+    int columns,
+  ) {
     return [
       for (final e in groups.entries) ...[
         _SectionLabel(e.key),
-        _grid(e.value),
+        _grid(e.value, columns),
         const SliverToBoxAdapter(child: SizedBox(height: 8)),
       ],
     ];
   }
 
-  Widget _grid(List<StickerRecord> records) => SliverPadding(
+  Widget _grid(List<StickerRecord> records, int columns) => SliverPadding(
     padding: const EdgeInsets.symmetric(horizontal: PeelSpace.gutter),
     sliver: SliverGrid.count(
-      crossAxisCount: 3,
+      crossAxisCount: columns,
       mainAxisSpacing: 14,
       crossAxisSpacing: 14,
       children: [
@@ -132,8 +175,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 
   /// Today, Yesterday, This week, then the month (and year if not this one).
   static String _whenLabel(DateTime at, DateTime now) {
-    final day = DateTime(at.year, at.month, at.day);
-    final today = DateTime(now.year, now.month, now.day);
+    // Compare calendar dates even on 23-hour or 25-hour days.
+    final day = DateTime.utc(at.year, at.month, at.day);
+    final today = DateTime.utc(now.year, now.month, now.day);
     final days = today.difference(day).inDays;
     if (days <= 0) return 'Today';
     if (days == 1) return 'Yesterday';
@@ -146,10 +190,16 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
   Widget build(BuildContext context) {
     final stickers = widget.stickers;
     final unsent = stickers.where((r) => !r.sentToWhatsApp).toList();
+    final firstSticker = stickers.length == 1 && unsent.isNotEmpty;
     final groups = _byDate(stickers);
     final insets = MediaQuery.paddingOf(context);
+    final width = MediaQuery.sizeOf(context).width - insets.left - insets.right;
+    final columns = (width / 130).round().clamp(3, 8);
+    final bottomSpace = 120 + insets.bottom;
     final heights = dateSectionHeights(
-      width: MediaQuery.sizeOf(context).width - insets.left - insets.right,
+      width: width,
+      columns: columns,
+      labelHeight: _SectionLabel.height(context),
       counts: [for (final g in groups.values) g.length],
       gutter: PeelSpace.gutter,
     );
@@ -175,51 +225,46 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                   sliver: SliverList.list(
                     children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          // Long-press opens the Phase 0 lab. TODO(launch): remove.
-                          GestureDetector(
-                            onLongPress: () => context.push(Routes.lab),
-                            child: Semantics(
-                              header: true,
-                              child: const PeelLogo(),
-                            ),
-                          ),
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const UpdateChip(),
-                              RoundIconButton(
-                                icon: Icons.settings_rounded,
-                                tooltip: 'Settings',
-                                onPressed: () => context.push(Routes.settings),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
+                      const HomeHeader(),
                       const SizedBox(height: 16),
                       Semantics(
                         header: true,
-                        child: Text('Your peels.', style: PeelType.title()),
-                      ),
-                      const SizedBox(height: 6),
-                      Text(
-                        [
-                          '${stickers.length} sticker${stickers.length == 1 ? '' : 's'}',
-                          if (_packs.isNotEmpty)
-                            '${_packs.length} pack${_packs.length == 1 ? '' : 's'}',
-                        ].join(' · '),
-                        style: PeelType.caption().copyWith(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w600,
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text('Your peels.', style: PeelType.title()),
+                          ),
                         ),
                       ),
+                      if (firstSticker) ...[
+                        const SizedBox(height: 26),
+                        StickerTile(
+                          record: stickers.single,
+                          featured: true,
+                          onTap: () =>
+                              showStickerDetail(context, ref, stickers.single),
+                        ),
+                        const SizedBox(height: 10),
+                      ] else ...[
+                        const SizedBox(height: 6),
+                        Text(
+                          [
+                            '${stickers.length} sticker${stickers.length == 1 ? '' : 's'}',
+                            if (_packs.isNotEmpty)
+                              '${_packs.length} pack${_packs.length == 1 ? '' : 's'}',
+                          ].join(' · '),
+                          style: PeelType.caption().copyWith(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
                       const SizedBox(height: 16),
                       if (unsent.isNotEmpty) ...[
                         _SendBar(
                           count: unsent.length,
+                          featured: firstSticker,
                           sending: _sending,
                           onSend: _sendNew,
                         ),
@@ -232,7 +277,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   const _SectionLabel('Packs'),
                   SliverToBoxAdapter(
                     child: SizedBox(
-                      height: 184,
+                      height: _PackCard.height(context),
                       child: ListView.separated(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.fromLTRB(
@@ -243,21 +288,18 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                         ),
                         itemCount: _packs.length,
                         separatorBuilder: (_, _) => const SizedBox(width: 12),
-                        itemBuilder: (context, i) {
+                        itemBuilder: (_, i) {
                           final p = _packs[i];
+                          final contents = stickers
+                              .where((r) => r.packIdentifier == p.identifier)
+                              .toList();
                           return _PackCard(
                             pack: p,
-                            stickers: stickers
-                                .where((r) => r.packIdentifier == p.identifier)
-                                .toList(),
+                            stickers: contents,
                             onTap: () => showPackSheet(
                               context,
                               pack: p,
-                              stickers: stickers
-                                  .where(
-                                    (r) => r.packIdentifier == p.identifier,
-                                  )
-                                  .toList(),
+                              stickers: contents,
                               onSticker: (r) =>
                                   showStickerDetail(context, ref, r),
                             ),
@@ -268,68 +310,70 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
                   ),
                   const SliverToBoxAdapter(child: SizedBox(height: 12)),
                 ],
-                ..._stickerSections(groups),
-                const SliverToBoxAdapter(child: SizedBox(height: _bottomSpace)),
+                if (!firstSticker) ..._stickerSections(groups, columns),
+                SliverToBoxAdapter(child: SizedBox(height: bottomSpace)),
               ],
             ),
             // Jump through the stickers by date, once there are enough.
-            Positioned(
-              right: 0,
-              top: 56,
-              bottom: 120 + insets.bottom,
-              child: DateScrubber(
-                controller: _scroll,
-                sections: sections,
-                bottomPadding: _bottomSpace,
+            if (!firstSticker)
+              Positioned(
+                right: 0,
+                top: 56,
+                bottom: bottomSpace,
+                child: DateScrubber(
+                  controller: _scroll,
+                  sections: sections,
+                  bottomPadding: bottomSpace,
+                ),
               ),
-            ),
             Positioned(
               left: 0,
               right: 0,
               bottom: 0,
               child: IgnorePointer(
-                ignoring: false,
-                child: Container(
-                  padding: EdgeInsets.only(
-                    top: 40,
-                    bottom: 24 + MediaQuery.paddingOf(context).bottom,
-                  ),
+                child: DecoratedBox(
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       begin: Alignment.topCenter,
                       end: Alignment.bottomCenter,
-                      stops: [0, 0.55],
+                      stops: const [0, 0.72],
                       colors: [
                         PeelColors.paper.withValues(alpha: 0),
                         PeelColors.paper,
                       ],
                     ),
                   ),
-                  alignment: Alignment.center,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      shape: BoxShape.rectangle,
-                      borderRadius: BorderRadius.all(Radius.circular(29)),
-                      boxShadow: PeelShadows.floating,
-                    ),
-                    child: FilledButton.icon(
-                      onPressed: () => showCreateSheet(context, ref),
-                      icon: const Icon(Icons.add_rounded, size: 22),
-                      label: const Text('New sticker'),
-                      style: FilledButton.styleFrom(
-                        backgroundColor: PeelColors.ink,
-                        foregroundColor: PeelColors.surface,
-                        minimumSize: const Size(0, 58),
-                        padding: const EdgeInsets.fromLTRB(22, 0, 28, 0),
-                        shape: const StadiumBorder(),
-                        textStyle: PeelType.button(),
-                      ),
-                    ),
-                  ),
+                  child: SizedBox(height: bottomSpace),
                 ),
               ),
             ),
           ],
+        ),
+      ),
+      // Scaffold can now position Undo above the button automatically.
+      floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
+      floatingActionButton: Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: PeelPress(
+          child: DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: const StadiumBorder(),
+              shadows: PeelShadows.floating,
+            ),
+            child: FilledButton.icon(
+              onPressed: () => showCreateSheet(context, ref),
+              icon: const Icon(Icons.add_rounded, size: 22),
+              label: const Text('New sticker'),
+              style: FilledButton.styleFrom(
+                backgroundColor: PeelColors.ink,
+                foregroundColor: PeelColors.surface,
+                minimumSize: const Size(0, 58),
+                padding: const EdgeInsets.fromLTRB(22, 8, 28, 8),
+                shape: const StadiumBorder(),
+                textStyle: PeelType.button(),
+              ),
+            ),
+          ),
         ),
       ),
     );
@@ -339,130 +383,160 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen> {
 class _SendBar extends StatelessWidget {
   const _SendBar({
     required this.count,
+    required this.featured,
     required this.sending,
     required this.onSend,
   });
 
   final int count;
+  final bool featured;
   final bool sending;
   final VoidCallback onSend;
 
   @override
   Widget build(BuildContext context) {
     return Align(
-      alignment: Alignment.centerLeft,
-      child: FilledButton(
-        onPressed: sending ? null : onSend,
-        style: FilledButton.styleFrom(
-          backgroundColor: WhatsAppColors.green,
-          foregroundColor: WhatsAppColors.onGreen,
-          minimumSize: const Size(0, PeelSpace.minTouch),
-          padding: const EdgeInsets.fromLTRB(16, 0, 20, 0),
-          shape: const StadiumBorder(),
-          textStyle: PeelType.label().copyWith(
-            fontSize: 15,
-            fontWeight: FontWeight.w700,
+      alignment: featured ? Alignment.center : Alignment.centerLeft,
+      child: PeelPress(
+        enabled: !sending,
+        child: FilledButton(
+          onPressed: sending ? null : onSend,
+          style: FilledButton.styleFrom(
+            backgroundColor: WhatsAppColors.green,
+            foregroundColor: WhatsAppColors.onGreen,
+            minimumSize: const Size(0, PeelSpace.minTouch),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
+            shape: const StadiumBorder(),
+            textStyle: PeelType.label().copyWith(
+              fontSize: 15,
+              fontWeight: FontWeight.w700,
+            ),
           ),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // The send icon carries a bubble with how many are waiting.
-            SizedBox(
-              width: 26,
-              height: 22,
-              child: Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  const Positioned(
-                    left: 0,
-                    top: 2,
-                    child: Icon(Icons.send_rounded, size: 18),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                sending ? Icons.hourglass_top_rounded : Icons.add_rounded,
+                size: 20,
+              ),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  sending ? 'Preparing…' : 'Add to WhatsApp',
+                  textAlign: TextAlign.center,
+                ),
+              ),
+              if (!sending && !featured) ...[
+                const SizedBox(width: 12),
+                DecoratedBox(
+                  decoration: const ShapeDecoration(
+                    color: WhatsAppColors.onGreen,
+                    shape: StadiumBorder(),
                   ),
-                  Positioned(
-                    left: 11,
-                    top: -7,
-                    child: Container(
-                      constraints: const BoxConstraints(minWidth: 18),
-                      height: 18,
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
-                      alignment: Alignment.center,
-                      decoration: ShapeDecoration(
-                        color: WhatsAppColors.onGreen,
-                        shape: StadiumBorder(
-                          side: BorderSide(
-                            color: WhatsAppColors.green,
-                            width: 2,
-                          ),
-                        ),
-                      ),
-                      child: Text(
-                        '$count',
-                        style: const TextStyle(
-                          color: PeelColors.white,
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w800,
-                          height: 1,
-                        ),
-                      ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    child: Text(
+                      '$count',
+                      semanticsLabel:
+                          '$count sticker${count == 1 ? '' : 's'} waiting',
+                      style: PeelType.label(color: PeelColors.white)
+                          .copyWith(fontSize: 13, height: 1.2),
                     ),
                   ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                sending ? 'Sending…' : 'Send to WhatsApp',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
+                ),
+              ],
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// One sticker on the page: no box around it (its own white edge is the
-/// frame), a slight tilt like a sticker pressed on by hand, and a little
-/// squash when tapped.
-class StickerTile extends StatefulWidget {
-  const StickerTile({super.key, required this.record, required this.onTap});
+/// A sticker's own white edge is the frame.
+class StickerTile extends StatelessWidget {
+  const StickerTile({
+    super.key,
+    required this.record,
+    required this.onTap,
+    this.featured = false,
+  });
 
   final StickerRecord record;
   final VoidCallback onTap;
-
-  @override
-  State<StickerTile> createState() => _StickerTileState();
-}
-
-class _StickerTileState extends State<StickerTile> {
-  bool _down = false;
+  final bool featured;
 
   /// The same small tilt every time for the same sticker, -2.5° to 2.5°.
   double get _tilt {
-    final h = widget.record.id.hashCode;
+    final h = record.id.hashCode;
     return ((h % 11) - 5) / 2 * math.pi / 180;
   }
 
   @override
   Widget build(BuildContext context) {
-    final record = widget.record;
     final moving = record.kind == StickerKind.moving;
+    if (featured) {
+      final height = MediaQuery.sizeOf(context).height;
+      final size = math.min(height * 0.31, height - 438).clamp(122.0, 264.0);
+      final pair = record.hasSound
+          ? PeelPairs.butter
+          : moving
+          ? PeelPairs.bubblegum
+          : PeelPairs.mint;
+      return Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 316),
+          child: DieCutCard(
+            color: pair.fill,
+            tiltDegrees: -1.5,
+            onTap: onTap,
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 15),
+            child: Column(
+              children: [
+                StickerImage(record, size: size),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    if (record.hasSound || moving) ...[
+                      Icon(
+                        record.hasSound
+                            ? Icons.volume_up_rounded
+                            : Icons.play_arrow_rounded,
+                        color: pair.ink,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    Flexible(
+                      child: Text(
+                        'Sticker details',
+                        textAlign: TextAlign.center,
+                        style: PeelType.label(color: pair.ink),
+                      ),
+                    ),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      color: pair.ink,
+                      size: 22,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
     return Semantics(
       button: true,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTapDown: (_) => setState(() => _down = true),
-        onTapCancel: () => setState(() => _down = false),
-        onTapUp: (_) => setState(() => _down = false),
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: _down ? 0.92 : 1,
-          duration: const Duration(milliseconds: 120),
-          curve: Curves.easeOut,
+        onTap: onTap,
+        child: PeelPress(
           child: Stack(
             children: [
               Positioned.fill(
@@ -492,7 +566,7 @@ class _StickerTileState extends State<StickerTile> {
                   top: 2,
                   right: 2,
                   child: Semantics(
-                    label: 'Not in WhatsApp yet',
+                    label: 'Not added yet',
                     child: Container(
                       width: 12,
                       height: 12,
@@ -541,6 +615,9 @@ class _Badge extends StatelessWidget {
 class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.text);
 
+  static double height(BuildContext context) =>
+      16 + math.max(32, MediaQuery.textScalerOf(context).scale(13) * 1.35);
+
   final String text;
 
   @override
@@ -554,18 +631,22 @@ class _SectionLabel extends StatelessWidget {
       ),
       sliver: SliverToBoxAdapter(
         child: SizedBox(
-          height: 32,
+          height: height(context) - 16,
           child: Row(
             children: [
               Expanded(
                 child: Semantics(
                   header: true,
-                  child: Text(
-                    text.toUpperCase(),
-                    style: PeelType.caption().copyWith(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.8,
+                  child: FittedBox(
+                    alignment: Alignment.centerLeft,
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      text.toUpperCase(),
+                      style: PeelType.caption().copyWith(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                      ),
                     ),
                   ),
                 ),
@@ -581,7 +662,7 @@ class _SectionLabel extends StatelessWidget {
 /// One pack, as the cover of a sticker sheet: a pastel panel (its own
 /// colour, so packs are easy to tell apart) with up to three of its
 /// stickers fanned out, then its name and count.
-class _PackCard extends StatefulWidget {
+class _PackCard extends StatelessWidget {
   const _PackCard({
     required this.pack,
     required this.stickers,
@@ -592,18 +673,20 @@ class _PackCard extends StatefulWidget {
   final List<StickerRecord> stickers;
   final VoidCallback onTap;
 
-  @override
-  State<_PackCard> createState() => _PackCardState();
-}
+  static const _coverHeight = 108.0;
 
-class _PackCardState extends State<_PackCard> {
-  bool _down = false;
-
-  static const _width = 150.0;
-  static const _coverHeight = 118.0;
+  // The list needs an explicit cross-axis extent. Account for nonlinear
+  // type scaling of the name and count separately, plus padding and gap.
+  static double height(BuildContext context) {
+    final scaler = MediaQuery.textScalerOf(context);
+    return _coverHeight +
+        36 +
+        scaler.scale(15) * 1.25 +
+        scaler.scale(13.5) * 1.35;
+  }
 
   /// Same colour for the same pack, every time.
-  InkPair get _pair => PeelPairs.forKey(widget.pack.identifier);
+  InkPair get _pair => PeelPairs.forKey(pack.identifier);
 
   /// Where each fanned sticker sits: (dx from centre, dy, tilt°, size).
   static List<(double, double, double, double)> _fan(int n) => switch (n) {
@@ -614,7 +697,10 @@ class _PackCardState extends State<_PackCard> {
 
   @override
   Widget build(BuildContext context) {
-    final stickers = widget.stickers;
+    final width = math.max(
+      150.0,
+      MediaQuery.textScalerOf(context).scale(13.5) * 6.8 + 28,
+    );
     final count = stickers.length;
     final shown = stickers.take(3).toList();
     final spots = _fan(shown.length);
@@ -623,18 +709,14 @@ class _PackCardState extends State<_PackCard> {
 
     return Semantics(
       button: true,
-      label: '${widget.pack.name}, $count sticker${count == 1 ? '' : 's'}',
+      label: '${pack.name}, $count sticker${count == 1 ? '' : 's'}',
       excludeSemantics: true,
+      onTap: onTap,
       child: GestureDetector(
-        onTapDown: (_) => setState(() => _down = true),
-        onTapCancel: () => setState(() => _down = false),
-        onTapUp: (_) => setState(() => _down = false),
-        onTap: widget.onTap,
-        child: AnimatedScale(
-          scale: _down ? 0.95 : 1,
-          duration: const Duration(milliseconds: 120),
+        onTap: onTap,
+        child: PeelPress(
           child: Container(
-            width: _width,
+            width: width,
             decoration: ShapeDecoration(
               color: PeelColors.surface,
               // Flat, like the stickers below: the card's own colour
@@ -662,7 +744,7 @@ class _PackCardState extends State<_PackCard> {
                       for (var i = 0; i < shown.length; i++)
                         Positioned(
                           left:
-                              (_width - 12) / 2 + spots[i].$1 - spots[i].$4 / 2,
+                              (width - 12) / 2 + spots[i].$1 - spots[i].$4 / 2,
                           top: (_coverHeight - spots[i].$4) / 2 + spots[i].$2,
                           child: Transform.rotate(
                             angle: spots[i].$3 * math.pi / 180,
@@ -685,7 +767,7 @@ class _PackCardState extends State<_PackCard> {
                             child: Text(
                               '+$more',
                               style: PeelType.caption(color: pair.ink).copyWith(
-                                fontSize: 12,
+                                fontSize: 13,
                                 fontWeight: FontWeight.w800,
                               ),
                             ),
@@ -700,18 +782,22 @@ class _PackCardState extends State<_PackCard> {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        widget.pack.name,
+                        pack.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: PeelType.label().copyWith(
+                          height: 1.25,
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
                         ),
                       ),
                       const SizedBox(height: 1),
-                      Text(
-                        '$count sticker${count == 1 ? '' : 's'}',
-                        style: PeelType.caption().copyWith(fontSize: 12.5),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '$count sticker${count == 1 ? '' : 's'}',
+                          style: PeelType.caption(),
+                        ),
                       ),
                     ],
                   ),
@@ -741,25 +827,25 @@ Future<void> showPackSheet(
       ),
       child: PeelSheet(
         title: pack.name,
-        subtitle: '$n sticker${n == 1 ? '' : 's'} · In WhatsApp',
-        child: Flexible(
-          child: GridView.count(
-            shrinkWrap: true,
-            padding: const EdgeInsets.only(bottom: 8),
-            crossAxisCount: 3,
-            mainAxisSpacing: 14,
-            crossAxisSpacing: 14,
-            children: [
-              for (final r in stickers)
-                StickerTile(
-                  record: r,
-                  onTap: () {
-                    Navigator.of(ctx).pop();
-                    onSticker(r);
-                  },
-                ),
-            ],
-          ),
+        subtitle:
+            '$n sticker${n == 1 ? '' : 's'} · ${Platform.isIOS ? 'Sent to' : 'In'} WhatsApp',
+        child: GridView.count(
+          physics: const NeverScrollableScrollPhysics(),
+          shrinkWrap: true,
+          padding: const EdgeInsets.only(bottom: 8),
+          crossAxisCount: 3,
+          mainAxisSpacing: 14,
+          crossAxisSpacing: 14,
+          children: [
+            for (final r in stickers)
+              StickerTile(
+                record: r,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  onSticker(r);
+                },
+              ),
+          ],
         ),
       ),
     ),

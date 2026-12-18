@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:math' as math;
-import 'dart:typed_data';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:go_router/go_router.dart';
@@ -14,17 +14,17 @@ import '../../app_state.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/routing/routes.dart';
-import '../../core/widgets/common.dart';
 import '../../core/widgets/peel_segmented.dart';
 import '../../core/widgets/pill_buttons.dart';
-import '../../core/widgets/tool_tile.dart';
 import '../../create/drafts.dart';
 import '../../library/sticker_record.dart';
 import '../../sticker_engine/caption.dart';
 import '../../sticker_engine/background.dart';
 import '../../sticker_engine/compressor.dart';
 import '../../sticker_engine/whatsapp_rules.dart';
+import '../create/editor_scaffold.dart';
 import '../sound/sound_sheet.dart';
+import '../sound/sound_trimmer.dart';
 
 /// Video sticker editor (canvas: Video sticker).
 class VideoEditorScreen extends ConsumerStatefulWidget {
@@ -45,7 +45,9 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
   /// Silences the preview only; the sticker keeps its sound.
   bool _previewMuted = false;
   final _thumbs = <Uint8List?>[for (var i = 0; i < 10; i++) null];
-  int? _lengthBeforeShorten;
+  (int, bool)? _beforeShorten;
+  bool _previewFailed = false;
+  bool _saving = false;
 
   static const _minMs = 500;
   int get _maxMs => WhatsAppStickerRules.maxAnimationDuration.inMilliseconds;
@@ -57,16 +59,27 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
     if (d == null) return;
     final player = VideoPlayerController.file(File(d.path));
     _player = player;
-    player.initialize().then((_) {
-      if (!mounted) return;
-      player
-        ..setVolume(d.soundMode == VideoSoundMode.original ? 1 : 0)
-        ..seekTo(Duration(milliseconds: d.startMs))
-        ..play();
-      player.addListener(_onTick);
-      setState(() {});
-    });
+    _initializePlayer(player);
     _loadThumbs(d);
+  }
+
+  Future<void> _initializePlayer(VideoPlayerController player) async {
+    try {
+      await player.initialize();
+      if (!mounted) return;
+      final draft = ref.read(videoDraftProvider);
+      if (draft == null) return;
+      _applyPreviewVolume(draft.soundMode);
+      await player.seekTo(Duration(milliseconds: draft.startMs));
+      if (!mounted) return;
+      player.addListener(_onTick);
+      if (ModalRoute.isCurrentOf(context) == true &&
+          !MediaQuery.disableAnimationsOf(context)) {
+        await player.play();
+      }
+    } catch (_) {
+      if (mounted) setState(() => _previewFailed = true);
+    }
   }
 
   Future<void> _loadThumbs(VideoDraft d) async {
@@ -77,7 +90,9 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
         final bytes = await native.videoThumbnail(d.path, t, 160);
         if (!mounted) return;
         setState(() => _thumbs[i] = bytes);
-      } catch (_) {}
+      } catch (_) {
+        if (!mounted) return;
+      }
     }
   }
 
@@ -102,7 +117,7 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
         _voice.position.inMilliseconds >= d.newSound!.startMs + d.soundMs) {
       _voice.pause();
     }
-    if (_loop(p)) {
+    if ((p.value.isPlaying || p.value.isCompleted) && _loop(p)) {
       _wasPlaying = true;
       return;
     }
@@ -131,10 +146,15 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
         p.value.position < Duration(milliseconds: d.startMs - 200)) {
       _jumping = true;
       () async {
-        await p.seekTo(Duration(milliseconds: d.startMs));
-        // A trim that runs to the very end of the video stops the player.
-        if (atClipEnd) await p.play();
-        _jumping = false;
+        try {
+          await p.seekTo(Duration(milliseconds: d.startMs));
+          if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+          // A trim that runs to the very end of the video stops the player.
+          if (atClipEnd) await p.play();
+        } finally {
+          _jumping = false;
+        }
+        if (!mounted) return;
         // A sound longer than the clip plays on while the clip loops (as
         // WhatsApp does); it starts again only once it has finished.
         if (!d.clipLoopsUnderSound || _voiceFinished(d)) {
@@ -239,10 +259,12 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
       clipLengthMs: d.lengthMs,
       start: start,
     );
+    if (!mounted) return;
     if (sound == null) {
-      if (wasPlaying && mounted) await _player?.play();
+      if (wasPlaying) await _player?.play();
       return;
     }
+    _beforeShorten = null;
     // The clip follows the new sound's length unless the user turned that
     // off.
     _update((d) {
@@ -256,8 +278,34 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
     // Play the new sound from the top of the clip.
     final now = ref.read(videoDraftProvider)!;
     await _player?.seekTo(Duration(milliseconds: now.startMs));
-    await _player?.play();
-    await _restartVoice(fromStart: true);
+    if (mounted) await _player?.play();
+  }
+
+  Future<void> _save() async {
+    if (_saving) return;
+    _saving = true;
+    try {
+      await _player?.pause();
+      await _voice.pause();
+      if (mounted) await context.push(Routes.making);
+    } finally {
+      _saving = false;
+    }
+  }
+
+  Future<void> _text() async {
+    final wasPlaying = _player?.value.isPlaying ?? false;
+    await _player?.pause();
+    if (!mounted) return;
+    await context.push(Routes.videoText);
+    if (wasPlaying && mounted) await _player?.play();
+  }
+
+  void _resetCrop(VideoDraft d) {
+    final center = centeredCrop(d.info);
+    if (d.crop == center) return;
+    HapticFeedback.selectionClick();
+    _update((d) => d.copyWith(crop: center));
   }
 
   @override
@@ -266,254 +314,244 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
     if (d == null) return const Scaffold(body: SizedBox());
     final quality = expectedQuality(Duration(milliseconds: d.lengthMs));
     final player = _player;
-
-    return Scaffold(
-      body: SafeArea(
-        child: Column(
+    final original = d.info.hasAudio;
+    final mode = !original && d.soundMode == VideoSoundMode.original
+        ? VideoSoundMode.mute
+        : d.soundMode;
+    final centred = d.crop == centeredCrop(d.info);
+    return EditorScaffold(
+      title: 'Video sticker',
+      action: 'Save sticker',
+      onCommit: _save,
+      dirty:
+          !centred ||
+          d.caption != null ||
+          d.newSound != null ||
+          d.startMs != 0 ||
+          d.lengthMs != math.min(d.info.durationMs, _maxMs) ||
+          (original && mode != VideoSoundMode.original),
+      body: (context, box) {
+        final side = math.min(
+          box.maxWidth,
+          (box.maxHeight - 352).clamp(192.0, 340.0),
+        );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(
-                  PeelSpace.gutter,
-                  8,
-                  PeelSpace.gutter,
-                  16,
-                ),
-                children: [
-                  const PeelHeader(title: 'Video sticker'),
-                  const SizedBox(height: 14),
-                  Center(
-                    // Only the preview listens to playback; the rest of the
-                    // screen doesn't rebuild on every frame.
-                    child: ValueListenableBuilder<VideoPlayerValue>(
-                      valueListenable: player ?? _noPlayer,
-                      builder: (context, value, _) {
-                        final playing = value.isPlaying;
-                        final posMs = math.max(
-                          0,
-                          value.position.inMilliseconds - d.startMs,
-                        );
-                        return _CropPreview(
-                          draft: d,
-                          player: player,
-                          onPan: (crop) =>
-                              _update((d) => d.copyWith(crop: crop)),
-                          label:
-                              '${(posMs / 1000).toStringAsFixed(1)} / ${(d.lengthMs / 1000).toStringAsFixed(1)} s',
-                          playing: playing,
-                          onPlayPause: () =>
-                              playing ? player?.pause() : player?.play(),
-                          muted: _previewMuted,
-                          onMute: d.sound == null
-                              ? null
-                              : () {
-                                  setState(
-                                    () => _previewMuted = !_previewMuted,
-                                  );
-                                  _applyPreviewVolume(d.soundMode);
-                                },
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: ToolTile(
-                          label: d.caption == null ? 'Add text' : 'Edit text',
-                          icon: Icons.text_fields_rounded,
-                          selected: d.caption != null,
-                          badge: d.caption == null
-                              ? ToolBadge.add
-                              : ToolBadge.edit,
-                          onTap: () async {
-                            // Don't keep playing (and decoding) underneath.
-                            final wasPlaying =
-                                _player?.value.isPlaying ?? false;
-                            await _player?.pause();
-                            if (!context.mounted) return;
-                            await context.push(Routes.videoText);
-                            if (wasPlaying && mounted) await _player?.play();
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: ToolTile(
-                          label: 'Recenter',
-                          icon: Icons.center_focus_strong_rounded,
-                          onTap: () => _update(
-                            (d) => d.copyWith(crop: centeredCrop(d.info)),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 14),
-                  _Trimmer(
-                    draft: d,
-                    thumbs: _thumbs,
-                    minMs: _minMs,
-                    maxMs: _maxMs,
-                    onChanged: (start, length) => _update(
-                      (d) => d.copyWith(
-                        startMs: start,
-                        lengthMs: length,
-                        // Dragging an end picks a length by hand.
-                        fitToSound: length == d.lengthMs ? null : false,
-                      ),
-                      seek: true,
-                    ),
-                  ),
-                  const SizedBox(height: 14),
-                  _QualityRow(quality: quality),
-
-                  if (quality == StickerQuality.squeezed &&
-                      _lengthBeforeShorten == null) ...[
-                    const SizedBox(height: 12),
-                    PeelNote(
-                      text: 'WhatsApp caps moving stickers at 500 KB, so we’ll squeeze this one to fit. Shorter clips look sharper.',
-                      action: SecondaryPillButton(
-                        label: 'Make it 4 s and sharper',
-                        onPressed: () {
-                          setState(() => _lengthBeforeShorten = d.lengthMs);
-                          _update(
-                            (d) =>
-                                d.copyWith(lengthMs: 4000, fitToSound: false),
-                            seek: true,
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                  if (_lengthBeforeShorten != null) ...[
-                    const SizedBox(height: 12),
-                    PeelNote(
-                      pair: PeelPairs.mint,
-                      icon: Icons.check_rounded,
-                      text: 'Sharper now. Drag the ends to change it.',
-                      action: SecondaryPillButton(
-                        label: 'Undo',
-                        onPressed: () {
-                          final back = _lengthBeforeShorten!;
-                          setState(() => _lengthBeforeShorten = null);
-                          _update(
-                            (d) => d.copyWith(
-                              lengthMs: math.min(
-                                back,
-                                d.info.durationMs - d.startMs,
-                              ),
-                            ),
-                            seek: true,
-                          );
-                        },
-                      ),
-                    ),
-                  ],
-                  const SizedBox(height: 14),
-                  PeelSegmented<VideoSoundMode>(
-                    semanticLabel: 'Sound',
-                    options: [
-                      SegmentOption(
-                        VideoSoundMode.original,
-                        d.info.hasAudio ? 'Original' : 'No sound',
-                      ),
-                      SegmentOption(
-                        VideoSoundMode.replace,
-                        d.newSound == null ? 'New sound' : 'Your sound',
-                      ),
-                      const SegmentOption(VideoSoundMode.mute, 'Mute'),
-                    ],
-                    selected: d.soundMode,
-                    onChanged: (m) {
-                      // Your sound stays with the draft: switching back to it
-                      // brings it back instead of asking again.
-                      if (m == VideoSoundMode.replace && d.newSound == null) {
-                        _newSound(d);
-                        return;
-                      }
-                      _update((d) => d.copyWith(soundMode: m));
-                      _applyPreviewVolume(m);
-                      _restartVoice();
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  _SoundPanel(
-                    draft: d,
-                    onRecordAgain: () => _newSound(d, start: SoundStart.record),
-                    onTrim: () => _newSound(d, edit: true),
-                    onPickFile: () => _newSound(
-                      d,
-                      start: switch (d.newSound?.origin) {
-                        SoundOrigin.file => SoundStart.file,
-                        SoundOrigin.video => SoundStart.video,
-                        _ => SoundStart.choose,
-                      },
-                    ),
-                    onFitChanged: (fit) => _update(
-                      (d) => fit
-                          ? d.fittedToSound()
-                          : d.copyWith(fitToSound: false),
-                      seek: true,
-                    ),
-                  ),
-                ],
+            Center(
+              child: _CropPreview(
+                side: side,
+                draft: d,
+                player: player,
+                failed: _previewFailed,
+                onPan: (crop) => _update((d) => d.copyWith(crop: crop)),
+                onReset: () => _resetCrop(d),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(
-                PeelSpace.gutter,
-                4,
-                PeelSpace.gutter,
-                20,
+            const SizedBox(height: 10),
+            Text(
+              'Pinch to zoom · Drag to move',
+              style: PeelType.caption(),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 10),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                if (box.maxWidth - 168 <
+                    MediaQuery.textScalerOf(context).scale(15) * 4.5 + 54)
+                  RoundIconButton(
+                    tooltip: d.caption == null ? 'Add text' : 'Edit text',
+                    icon: Icons.text_fields_rounded,
+                    onPressed: _text,
+                  )
+                else
+                  Expanded(
+                    child: SecondaryPillButton(
+                      label: d.caption == null ? 'Add text' : 'Edit text',
+                      leading: const Icon(Icons.text_fields_rounded, size: 20),
+                      onPressed: _text,
+                    ),
+                  ),
+                const SizedBox(width: 8),
+                RoundIconButton(
+                  tooltip: 'Reset framing',
+                  icon: Icons.center_focus_strong_rounded,
+                  onPressed: centred ? null : () => _resetCrop(d),
+                ),
+                if (d.sound != null) ...[
+                  const SizedBox(width: 8),
+                  RoundIconButton(
+                    tooltip: _previewMuted ? 'Unmute preview' : 'Mute preview',
+                    icon: _previewMuted
+                        ? Icons.volume_off_rounded
+                        : Icons.volume_up_rounded,
+                    onPressed: () {
+                      setState(() => _previewMuted = !_previewMuted);
+                      _applyPreviewVolume(d.soundMode);
+                    },
+                  ),
+                ],
+                const SizedBox(width: 8),
+                ValueListenableBuilder<VideoPlayerValue>(
+                  valueListenable: player ?? _noPlayer,
+                  builder: (context, value, _) => RoundIconButton(
+                    tooltip: value.isPlaying ? 'Pause preview' : 'Play preview',
+                    icon: value.isPlaying
+                        ? Icons.pause_rounded
+                        : Icons.play_arrow_rounded,
+                    onPressed: !value.isInitialized
+                        ? null
+                        : value.isPlaying
+                        ? player?.pause
+                        : player?.play,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            ValueListenableBuilder<VideoPlayerValue>(
+              valueListenable: player ?? _noPlayer,
+              child: Row(
+                children: [
+                  for (final t in _thumbs)
+                    Expanded(
+                      child: t == null
+                          ? ColoredBox(color: PeelPairs.lilac.fill)
+                          : Image.memory(
+                              t,
+                              fit: BoxFit.cover,
+                              height: double.infinity,
+                              gaplessPlayback: true,
+                              excludeFromSemantics: true,
+                            ),
+                    ),
+                ],
               ),
-              child: PrimaryPillButton(
-                label: 'Save sticker',
-                onPressed: () {
-                  // Both the clip and your sound stop while it's made.
-                  _player?.pause();
-                  _voice.pause();
-                  context.push(Routes.making);
+              builder: (context, value, timeline) => SoundTrimmer(
+                totalMs: d.info.durationMs,
+                startMs: d.startMs,
+                lengthMs: d.lengthMs,
+                minMs: _minMs,
+                maxMs: _maxMs,
+                timeline: timeline,
+                playheadMs: value.isInitialized
+                    ? value.position.inMilliseconds
+                    : null,
+                onChanged: (start, length) {
+                  _beforeShorten = null;
+                  _update(
+                    (d) => d.copyWith(
+                      startMs: start,
+                      lengthMs: length,
+                      fitToSound: length == d.lengthMs ? null : false,
+                    ),
+                    seek: true,
+                  );
                 },
               ),
             ),
+            const SizedBox(height: 12),
+            PeelSegmented<VideoSoundMode>(
+              semanticLabel: 'Sticker sound',
+              options: [
+                if (original)
+                  const SegmentOption(VideoSoundMode.original, 'Original'),
+                SegmentOption(
+                  VideoSoundMode.replace,
+                  d.newSound == null ? 'Add sound' : 'Your sound',
+                ),
+                const SegmentOption(VideoSoundMode.mute, 'No sound'),
+              ],
+              selected: mode,
+              onChanged: (m) {
+                if (m == VideoSoundMode.replace && d.newSound == null) {
+                  _newSound(d);
+                  return;
+                }
+                _update((d) => d.copyWith(soundMode: m));
+                _applyPreviewVolume(m);
+                _restartVoice();
+              },
+            ),
+            const SizedBox(height: 8),
+            if (mode == VideoSoundMode.replace)
+              _SoundPanel(
+                draft: d,
+                onRecordAgain: () => _newSound(d, start: SoundStart.record),
+                onTrim: () => _newSound(d, edit: true),
+                onPickFile: () => _newSound(
+                  d,
+                  start: switch (d.newSound?.origin) {
+                    SoundOrigin.file => SoundStart.file,
+                    SoundOrigin.video => SoundStart.video,
+                    _ => SoundStart.choose,
+                  },
+                ),
+                onFitChanged: (fit) {
+                  _beforeShorten = null;
+                  _update(
+                    (d) =>
+                        fit ? d.fittedToSound() : d.copyWith(fitToSound: false),
+                    seek: true,
+                  );
+                },
+              )
+            else
+              Text(
+                switch (mode) {
+                  VideoSoundMode.original =>
+                    'Your sticker keeps the clip’s sound.',
+                  _ when !original =>
+                    'This clip has no audio. You can add your own.',
+                  _ => 'Your sticker will be silent.',
+                },
+                textAlign: TextAlign.center,
+                style: PeelType.caption(),
+              ),
+            const SizedBox(height: 10),
+            _QualityRow(
+              quality: quality,
+              shortened: _beforeShorten != null,
+              onToggle: () {
+                final old = _beforeShorten;
+                _beforeShorten = old == null
+                    ? (d.lengthMs, d.fitToSound)
+                    : null;
+                _update(
+                  (d) => d.copyWith(
+                    lengthMs: old?.$1 ?? 4000,
+                    fitToSound: old?.$2 ?? false,
+                  ),
+                  seek: true,
+                );
+              },
+            ),
           ],
-        ),
-      ),
+        );
+      },
     );
   }
 }
 
-/// The rounded sticker frame showing the square part of the video. Drag to
-/// move the square.
+/// Keep text visible, including captions near the bottom of the sticker.
+/// Playback and audio controls sit below this frame.
 class _CropPreview extends StatefulWidget {
   const _CropPreview({
+    required this.side,
     required this.draft,
     required this.player,
+    required this.failed,
     required this.onPan,
-    required this.label,
-    required this.playing,
-    required this.onPlayPause,
-    this.muted = false,
-    this.onMute,
+    required this.onReset,
   });
 
+  final double side;
   final VideoDraft draft;
   final VideoPlayerController? player;
+  final bool failed;
   final ValueChanged<SquareCrop> onPan;
-  final String label;
-  final bool playing;
-  final VoidCallback onPlayPause;
-
-  /// Whether the preview is silenced. The sticker keeps its sound.
-  final bool muted;
-
-  /// Mutes or unmutes the preview. Null hides the button (no sound).
-  final VoidCallback? onMute;
-
-  static const side = 264.0;
-  static const inner = side - 12;
+  final VoidCallback onReset;
 
   /// Smallest crop: zoomed in to 40% of the short side.
   static const minSize = 0.4;
@@ -523,16 +561,11 @@ class _CropPreview extends StatefulWidget {
 }
 
 class _CropPreviewState extends State<_CropPreview> {
-  static const inner = _CropPreview.inner;
+  double get inner => widget.side - 12;
   double _startSize = 1;
 
   VideoDraft get draft => widget.draft;
   VideoPlayerController? get player => widget.player;
-  String get label => widget.label;
-  bool get playing => widget.playing;
-  VoidCallback get onPlayPause => widget.onPlayPause;
-  bool get muted => widget.muted;
-  VoidCallback? get onMute => widget.onMute;
 
   /// Moves the square by a drag and/or zooms it, keeping it inside the frame.
   void _apply(Offset delta, double? scale) {
@@ -561,7 +594,7 @@ class _CropPreviewState extends State<_CropPreview> {
 
   @override
   Widget build(BuildContext context) {
-    const side = _CropPreview.side;
+    final side = widget.side;
     final w = draft.info.width.toDouble();
     final h = draft.info.height.toDouble();
     final crop = draft.crop;
@@ -583,20 +616,44 @@ class _CropPreviewState extends State<_CropPreview> {
       child: ClipRSuperellipse(
         borderRadius: BorderRadius.circular(26),
         child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
           onScaleStart: (_) => _startSize = draft.crop.size,
           onScaleUpdate: (e) =>
               _apply(e.focalPointDelta, e.pointerCount > 1 ? e.scale : null),
-          onDoubleTap: () => widget.onPan(centeredCrop(draft.info)),
+          onDoubleTap: widget.onReset,
           child: Stack(
             children: [
-              if (player != null && player!.value.isInitialized)
-                Positioned(
-                  left: -crop.left * vw,
-                  top: -crop.top * vh,
-                  width: vw,
-                  height: vh,
-                  child: VideoPlayer(player!),
+              Positioned.fill(
+                child: ValueListenableBuilder<VideoPlayerValue>(
+                  valueListenable: player!,
+                  child: Positioned(
+                    left: -crop.left * vw,
+                    top: -crop.top * vh,
+                    width: vw,
+                    height: vh,
+                    child: VideoPlayer(player!),
+                  ),
+                  builder: (context, value, video) {
+                    if (widget.failed || value.hasError) {
+                      return Center(
+                        child: Text(
+                          'Preview unavailable',
+                          textAlign: TextAlign.center,
+                          style: PeelType.label(color: PeelPairs.lilac.ink),
+                        ),
+                      );
+                    }
+                    if (!value.isInitialized) {
+                      return Center(
+                        child: CircularProgressIndicator(
+                          color: PeelPairs.lilac.ink,
+                        ),
+                      );
+                    }
+                    return Stack(children: [video!]);
+                  },
                 ),
+              ),
               // Text sits on top exactly as it will on the sticker.
               if (draft.caption case final caption?)
                 Positioned.fill(
@@ -604,60 +661,6 @@ class _CropPreviewState extends State<_CropPreview> {
                     child: CustomPaint(painter: CaptionPainter(caption)),
                   ),
                 ),
-              Positioned(
-                top: 10,
-                left: 10,
-                child: _Pill(
-                  background: const Color(0xDBFFFFFF),
-                  color: PeelPairs.lilac.ink,
-                  icon: Icons.open_with_rounded,
-                  text: 'Drag or pinch to frame',
-                ),
-              ),
-              Positioned(
-                left: 10,
-                bottom: 10,
-                child: _Pill(
-                  background: const Color(0xD1111113),
-                  color: PeelColors.white,
-                  text: label,
-                ),
-              ),
-              if (onMute case final onMute?)
-                Positioned(
-                  right: 60,
-                  bottom: 8,
-                  child: IconButton(
-                    tooltip: muted ? 'Unmute preview' : 'Mute preview',
-                    onPressed: onMute,
-                    style: IconButton.styleFrom(
-                      backgroundColor: PeelColors.surface,
-                      fixedSize: const Size.square(44),
-                    ),
-                    icon: Icon(
-                      muted
-                          ? Icons.volume_off_rounded
-                          : Icons.volume_up_rounded,
-                      color: PeelColors.ink,
-                    ),
-                  ),
-                ),
-              Positioned(
-                right: 8,
-                bottom: 8,
-                child: IconButton(
-                  tooltip: playing ? 'Pause preview' : 'Play preview',
-                  onPressed: onPlayPause,
-                  style: IconButton.styleFrom(
-                    backgroundColor: PeelColors.surface,
-                    fixedSize: const Size.square(44),
-                  ),
-                  icon: Icon(
-                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    color: PeelColors.ink,
-                  ),
-                ),
-              ),
             ],
           ),
         ),
@@ -666,301 +669,47 @@ class _CropPreviewState extends State<_CropPreview> {
   }
 }
 
-class _Pill extends StatelessWidget {
-  const _Pill({
-    required this.background,
-    required this.color,
-    required this.text,
-    this.icon,
+class _QualityRow extends StatelessWidget {
+  const _QualityRow({
+    required this.quality,
+    required this.shortened,
+    required this.onToggle,
   });
 
-  final Color background;
-  final Color color;
-  final String text;
-  final IconData? icon;
+  final StickerQuality quality;
+  final bool shortened;
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: ShapeDecoration(
-        color: background,
-        shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(999),
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 14, color: color),
-            const SizedBox(width: 6),
-          ],
-          Text(
-            text,
-            style: PeelType.caption(color: color).copyWith(
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _Trimmer extends StatelessWidget {
-  const _Trimmer({
-    required this.draft,
-    required this.thumbs,
-    required this.minMs,
-    required this.maxMs,
-    required this.onChanged,
-  });
-
-  final VideoDraft draft;
-  final List<Uint8List?> thumbs;
-  final int minMs;
-  final int maxMs;
-  final void Function(int startMs, int lengthMs) onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final total = draft.info.durationMs;
-    return Column(
+    final long = quality == StickerQuality.squeezed;
+    final info = switch (quality) {
+      StickerQuality.sharp => 'Sharp quality',
+      StickerQuality.good => 'Good quality',
+      StickerQuality.squeezed => 'Shorter clips look sharper',
+    };
+    return Wrap(
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
       children: [
-        SizedBox(
-          height: 62,
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final w = box.maxWidth;
-              final left = draft.startMs / total * w;
-              final width = math.max(36.0, draft.lengthMs / total * w);
-              int msFor(double dx) => (dx / w * total).round();
-
-              return Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  Positioned.fill(
-                    top: 3,
-                    bottom: 3,
-                    child: ClipRSuperellipse(
-                      borderRadius: BorderRadius.circular(14),
-                      child: Row(
-                        children: [
-                          for (final t in thumbs)
-                            Expanded(
-                              child: t == null
-                                  ? ColoredBox(color: PeelPairs.lilac.fill)
-                                  : Image.memory(
-                                      t,
-                                      fit: BoxFit.cover,
-                                      height: double.infinity,
-                                      gaplessPlayback: true,
-                                    ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                  // Dim what's outside the trim.
-                  Positioned(
-                    left: 0,
-                    top: 3,
-                    bottom: 3,
-                    width: left,
-                    child: const ColoredBox(color: Color(0xC7EEEEF0)),
-                  ),
-                  Positioned(
-                    left: left + width,
-                    top: 3,
-                    bottom: 3,
-                    right: 0,
-                    child: const ColoredBox(color: Color(0xC7EEEEF0)),
-                  ),
-                  Positioned(
-                    left: left,
-                    width: width,
-                    top: 0,
-                    bottom: 0,
-                    child: Semantics(
-                      label:
-                          'Trimmed to ${(draft.lengthMs / 1000).toStringAsFixed(1)} seconds of ${(total / 1000).toStringAsFixed(1)}',
-                      child: GestureDetector(
-                        onHorizontalDragUpdate: (e) {
-                          final start = (draft.startMs + msFor(e.delta.dx))
-                              .clamp(0, total - draft.lengthMs)
-                              .toInt();
-                          onChanged(start, draft.lengthMs);
-                        },
-                        child: Container(
-                          decoration: ShapeDecoration(
-                            shape: RoundedSuperellipseBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              side: BorderSide(color: PeelColors.ink, width: 3),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              _Handle(
-                                left: true,
-                                onDrag: (dx) {
-                                  final end = draft.startMs + draft.lengthMs;
-                                  final start = (draft.startMs + msFor(dx))
-                                      .clamp(
-                                        math.max(0, end - maxMs),
-                                        end - minMs,
-                                      )
-                                      .toInt();
-                                  onChanged(start, end - start);
-                                },
-                              ),
-                              _Handle(
-                                left: false,
-                                onDrag: (dx) {
-                                  final end =
-                                      (draft.startMs +
-                                              draft.lengthMs +
-                                              msFor(dx))
-                                          .clamp(
-                                            draft.startMs + minMs,
-                                            math.min(
-                                              total,
-                                              draft.startMs + maxMs,
-                                            ),
-                                          )
-                                          .toInt();
-                                  onChanged(draft.startMs, end - draft.startMs);
-                                },
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              );
-            },
+        Text(info, style: PeelType.caption(color: PeelColors.mutedStrong)),
+        if (long || shortened)
+          TextButton(
+            style: TextButton.styleFrom(
+              foregroundColor: PeelColors.ink,
+              backgroundColor: PeelColors.surface,
+              minimumSize: const Size(0, PeelSpace.minTouch),
+            ),
+            onPressed: onToggle,
+            child: Text(shortened ? 'Undo' : 'Trim to 4 s'),
           ),
-        ),
-        const SizedBox(height: 6),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text('0 s', style: PeelType.caption()),
-            Text(
-              '${(draft.lengthMs / 1000).toStringAsFixed(1)} s',
-              style: PeelType.caption(color: PeelColors.ink)
-                  .copyWith(fontWeight: FontWeight.w700),
-            ),
-            Text(
-              'whole clip ${(total / 1000).toStringAsFixed(1)} s',
-              style: PeelType.caption(),
-            ),
-          ],
-        ),
       ],
     );
   }
 }
 
-class _Handle extends StatelessWidget {
-  const _Handle({required this.left, required this.onDrag});
-
-  final bool left;
-  final ValueChanged<double> onDrag;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: left ? 'Start of clip' : 'End of clip',
-      slider: true,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onHorizontalDragUpdate: (e) => onDrag(e.delta.dx),
-        child: Container(
-          width: 22,
-          decoration: ShapeDecoration(
-            color: PeelColors.ink,
-            shape: RoundedSuperellipseBorder(
-              borderRadius: left
-                  ? const BorderRadius.horizontal(left: Radius.circular(12))
-                  : const BorderRadius.horizontal(right: Radius.circular(12)),
-            ),
-          ),
-          child: Center(
-            child: Container(
-              width: 3,
-              height: 18,
-              decoration: ShapeDecoration(
-                color: PeelColors.surface,
-                shape: RoundedSuperellipseBorder(
-                  borderRadius: BorderRadius.circular(2),
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _QualityRow extends StatelessWidget {
-  const _QualityRow({required this.quality});
-
-  final StickerQuality quality;
-
-  @override
-  Widget build(BuildContext context) {
-    final level = switch (quality) {
-      StickerQuality.sharp => 3,
-      StickerQuality.good => 2,
-      StickerQuality.squeezed => 1,
-    };
-    final label = switch (quality) {
-      StickerQuality.sharp => 'Sharp',
-      StickerQuality.good => 'Good',
-      StickerQuality.squeezed => 'Squeezed to fit',
-    };
-    return Semantics(
-      label: 'Quality: $label',
-      excludeSemantics: true,
-      child: Row(
-        children: [
-          Text(
-            'Quality',
-            style: PeelType.caption().copyWith(
-              fontSize: 14,
-              fontWeight: FontWeight.w600,
-            ),
-          ),
-          const SizedBox(width: 10),
-          for (var i = 1; i <= 3; i++) ...[
-            Container(
-              width: 28,
-              height: 6,
-              decoration: ShapeDecoration(
-                color: i <= level ? PeelColors.ink : PeelColors.hairline,
-                shape: RoundedSuperellipseBorder(
-                  borderRadius: BorderRadius.circular(3),
-                ),
-              ),
-            ),
-            const SizedBox(width: 4),
-          ],
-          const SizedBox(width: 6),
-          Text(label, style: PeelType.label().copyWith(fontSize: 14)),
-        ],
-      ),
-    );
-  }
-}
-
-/// What the chosen sound option means, under the Original / Your sound /
-/// Mute switch, with ways to change your sound.
+/// Review the chosen track and adjust how it fits the video.
 class _SoundPanel extends StatelessWidget {
   const _SoundPanel({
     required this.draft,
@@ -980,43 +729,33 @@ class _SoundPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final seconds = '${(draft.lengthMs / 1000).toStringAsFixed(1)} s';
-    final newSound = draft.newSound;
-    final (
-      InkPair pair,
-      IconData icon,
-      String title,
-      String detail,
-    ) = switch (draft.soundMode) {
-      VideoSoundMode.original when draft.info.hasAudio => (
-        PeelPairs.mint,
-        Icons.graphic_eq_rounded,
-        'The clip’s own sound',
-        '$seconds, plays when friends tap the sticker',
+    final sound = draft.newSound!;
+    const pair = PeelPairs.butter;
+    final compact =
+        MediaQuery.textScalerOf(context).scale(15) > 16 ||
+        MediaQuery.sizeOf(context).width < 390;
+    final record = SecondaryPillButton(
+      label: sound.origin == SoundOrigin.recording ? 'Record again' : 'Record',
+      background: pair.fill,
+      foreground: pair.ink,
+      leading: const Icon(Icons.mic_rounded, size: 18),
+      onPressed: onRecordAgain,
+    );
+    final pick = SecondaryPillButton(
+      label: switch (sound.origin) {
+        SoundOrigin.file || SoundOrigin.video => 'Pick another',
+        _ => 'Pick a sound',
+      },
+      background: pair.fill,
+      foreground: pair.ink,
+      leading: Icon(
+        sound.origin == SoundOrigin.video
+            ? Icons.movie_rounded
+            : Icons.music_note_rounded,
+        size: 18,
       ),
-      VideoSoundMode.original => (
-        PeelPairs.mint,
-        Icons.volume_off_rounded,
-        'This clip has no sound',
-        'Add your own with Your sound',
-      ),
-      VideoSoundMode.mute => (
-        PeelPairs.lilac,
-        Icons.volume_off_rounded,
-        'No sound',
-        'A silent moving sticker',
-      ),
-      VideoSoundMode.replace => (
-        PeelPairs.bubblegum,
-        switch (newSound?.origin) {
-          SoundOrigin.recording => Icons.mic_rounded,
-          SoundOrigin.video => Icons.movie_rounded,
-          _ => Icons.music_note_rounded,
-        },
-        newSound?.label ?? 'Your sound',
-        '${_s(draft.soundMs)}, plays in step with the preview',
-      ),
-    };
+      onPressed: onPickFile,
+    );
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: ShapeDecoration(
@@ -1030,91 +769,43 @@ class _SoundPanel extends StatelessWidget {
         children: [
           Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
-                decoration: BoxDecoration(
-                  color: pair.fill,
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(icon, size: 20, color: pair.ink),
-              ),
-              const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: PeelType.label().copyWith(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                    Text(detail, style: PeelType.caption()),
-                  ],
+                child: Text(
+                  sound.label ?? 'Your sound',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: PeelType.label(),
                 ),
               ),
-              if (draft.soundMode == VideoSoundMode.replace && newSound != null)
-                TextButton.icon(
-                  onPressed: onTrim,
-                  style: TextButton.styleFrom(
-                    foregroundColor: pair.ink,
-                    backgroundColor: pair.fill,
-                    shape: const StadiumBorder(),
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                  ),
-                  icon: const Icon(Icons.content_cut_rounded, size: 16),
-                  label: const Text(
-                    'Trim',
-                    style: TextStyle(fontWeight: FontWeight.w800),
-                  ),
+              const SizedBox(width: 8),
+              TextButton.icon(
+                onPressed: onTrim,
+                style: TextButton.styleFrom(
+                  foregroundColor: pair.ink,
+                  backgroundColor: pair.fill,
+                  minimumSize: const Size(0, PeelSpace.minTouch),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
                 ),
+                icon: const Icon(Icons.content_cut_rounded, size: 16),
+                label: const Text('Trim'),
+              ),
             ],
           ),
-          if (draft.soundMode == VideoSoundMode.replace &&
-              newSound != null) ...[
-            const SizedBox(height: 10),
-            _FitRow(draft: draft, pair: pair, onChanged: onFitChanged),
-          ],
-          if (draft.soundMode == VideoSoundMode.replace) ...[
-            const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          _FitRow(draft: draft, pair: pair, onChanged: onFitChanged),
+          const SizedBox(height: 12),
+          if (compact) ...[
+            record,
+            const SizedBox(height: 8),
+            pick,
+          ] else
             Row(
               children: [
-                Expanded(
-                  child: SecondaryPillButton(
-                    label: newSound?.origin == SoundOrigin.recording
-                        ? 'Record again'
-                        : 'Record',
-                    background: pair.fill,
-                    foreground: pair.ink,
-                    leading: const Icon(Icons.mic_rounded, size: 18),
-                    onPressed: onRecordAgain,
-                  ),
-                ),
+                Expanded(child: record),
                 const SizedBox(width: 8),
-                Expanded(
-                  child: SecondaryPillButton(
-                    label: switch (newSound?.origin) {
-                      SoundOrigin.file || SoundOrigin.video => 'Pick another',
-                      _ => 'Pick a sound',
-                    },
-                    background: pair.fill,
-                    foreground: pair.ink,
-                    leading: Icon(
-                      newSound?.origin == SoundOrigin.video
-                          ? Icons.movie_rounded
-                          : Icons.music_note_rounded,
-                      size: 18,
-                    ),
-                    onPressed: onPickFile,
-                  ),
-                ),
+                Expanded(child: pick),
               ],
             ),
-          ],
         ],
       ),
     );
@@ -1158,7 +849,7 @@ class _FitRow extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Clip matches the sound',
+                  'Match clip to sound',
                   style: PeelType.label().copyWith(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,

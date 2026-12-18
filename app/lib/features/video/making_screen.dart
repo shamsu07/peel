@@ -1,6 +1,4 @@
-import 'dart:math' as math;
-import 'dart:typed_data';
-
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -14,7 +12,7 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/pill_buttons.dart';
 import '../../create/drafts.dart';
 import '../../create/maker.dart';
-import '../../sticker_engine/caption.dart';
+import 'video_frame_preview.dart';
 
 /// "Making it.": the video sticker being encoded (canvas: Making).
 class MakingScreen extends ConsumerStatefulWidget {
@@ -38,12 +36,13 @@ class _MakingScreenState extends ConsumerState<MakingScreen> {
   }
 
   Future<void> _start() async {
+    if (!mounted) return;
     final draft = ref.read(videoDraftProvider);
     if (draft == null) return;
     final native = ref.read(nativeProvider);
     native.videoThumbnail(draft.path, draft.startMs, 480).then((b) {
       if (mounted) setState(() => _frame = b);
-    });
+    }).ignore();
     final library = await ref.read(libraryStoreProvider.future);
     if (!mounted) return;
     _making = VideoMaking.start(
@@ -54,9 +53,11 @@ class _MakingScreenState extends ConsumerState<MakingScreen> {
         if (mounted) setState(() => _update = u);
       },
       onDone: (record) async {
-        await ref.read(libraryProvider.notifier).reload();
-        ref.read(videoDraftProvider.notifier).clear();
         if (!mounted) return;
+        await ref.read(libraryProvider.notifier).reload();
+        if (!mounted || ModalRoute.isCurrentOf(context) != true) return;
+        ref.read(videoDraftProvider.notifier).clear();
+        HapticFeedback.lightImpact();
         context.go(Routes.home);
         context.push(Routes.ready(record.id));
       },
@@ -103,96 +104,123 @@ class _MakingScreenState extends ConsumerState<MakingScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               PeelHeader(title: 'Video sticker', close: true, onBack: _cancel),
-              const SizedBox(height: 24),
-              Center(
-                child: Container(
-                  width: 236,
-                  height: 236,
-                  decoration: ShapeDecoration(
-                    color: PeelPairs.lilac.fill,
-                    shadows: PeelShadows.card,
-                    shape: RoundedSuperellipseBorder(
-                      borderRadius: BorderRadius.circular(32),
-                      side: BorderSide(color: PeelColors.white, width: 6),
-                    ),
-                  ),
-                  child: ClipRSuperellipse(
-                    borderRadius: BorderRadius.circular(26),
-                    child: _StickerFrame(
-                      frame: _frame,
-                      draft: ref.read(videoDraftProvider),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 26),
-              Text(
-                _error == null ? 'Making it.' : 'That didn’t work.',
-                style: PeelType.title(size: 54),
-              ),
-              const SizedBox(height: 16),
-              if (_error != null) ...[
-                PeelNote(
-                  pair: PeelPairs.bubblegum,
-                  text: 'We couldn’t make a sticker from this clip. Try a different part of the video, or another video.',
-                ),
-              ] else ...[
-                Semantics(
-                  label: 'Making your sticker',
-                  value: '$pct%',
-                  child: ClipRSuperellipse(
-                    borderRadius: BorderRadius.circular(7),
-                    child: LinearProgressIndicator(
-                      value: _update.fraction,
-                      minHeight: 14,
-                      color: PeelColors.ink,
-                      backgroundColor: PeelColors.track,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Text(
-                      _eta(),
-                      style: PeelType.caption().copyWith(fontSize: 14),
-                    ),
-                    Text(
-                      '$pct%',
-                      style: PeelType.label().copyWith(fontSize: 14),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                _Step(
-                  text: 'Trimmed and cropped square',
-                  state: stage == MakingStage.framing
-                      ? _StepState.now
-                      : _StepState.done,
-                ),
-                _Step(
-                  text: _update.attempt > 1
-                      ? 'Squeezing it under WhatsApp’s size limit (try ${_update.attempt})'
-                      : 'Squeezing it under WhatsApp’s size limit',
-                  state: switch (stage) {
-                    MakingStage.framing => _StepState.todo,
-                    MakingStage.squeezing => _StepState.now,
-                    _ => _StepState.done,
+              Expanded(
+                child: LayoutBuilder(
+                  builder: (context, box) {
+                    final size = (box.maxHeight * 0.36).clamp(120.0, 236.0);
+                    return SingleChildScrollView(
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Center(
+                            child: Container(
+                              width: size,
+                              height: size,
+                              decoration: ShapeDecoration(
+                                color: PeelPairs.lilac.fill,
+                                shadows: PeelShadows.card,
+                                shape: RoundedSuperellipseBorder(
+                                  borderRadius: BorderRadius.circular(32),
+                                  side: BorderSide(
+                                    color: PeelColors.white,
+                                    width: 6,
+                                  ),
+                                ),
+                              ),
+                              child: ClipRSuperellipse(
+                                borderRadius: BorderRadius.circular(26),
+                                child: VideoFramePreview(
+                                  frame: _frame,
+                                  draft: ref.read(videoDraftProvider),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 26),
+                          Text(
+                            _error == null ? 'Making it.' : 'That didn’t work.',
+                            style: PeelType.title(size: 44),
+                          ),
+                          const SizedBox(height: 16),
+                          if (_error != null) ...[
+                            PeelNote(
+                              pair: PeelPairs.bubblegum,
+                              text: 'We couldn’t make a sticker from this clip. Try a different part of the video, or another video.',
+                            ),
+                          ] else ...[
+                            Semantics(
+                              label: 'Making your sticker',
+                              value: '$pct%',
+                              child: ClipRSuperellipse(
+                                borderRadius: BorderRadius.circular(7),
+                                child: LinearProgressIndicator(
+                                  value: _update.fraction,
+                                  minHeight: 14,
+                                  color: PeelColors.ink,
+                                  backgroundColor: PeelColors.track,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    _eta(),
+                                    style: PeelType.caption().copyWith(
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  '$pct%',
+                                  style: PeelType.label().copyWith(
+                                    fontSize: 14,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+                            _Step(
+                              text: stage == MakingStage.framing
+                                  ? 'Framing your clip'
+                                  : 'Trimmed and cropped square',
+                              state: stage == MakingStage.framing
+                                  ? _StepState.now
+                                  : _StepState.done,
+                            ),
+                            _Step(
+                              text: _update.attempt > 1
+                                  ? 'Fitting WhatsApp’s size limit (try ${_update.attempt})'
+                                  : 'Fitting WhatsApp’s size limit',
+                              state: switch (stage) {
+                                MakingStage.framing => _StepState.todo,
+                                MakingStage.squeezing => _StepState.now,
+                                _ => _StepState.done,
+                              },
+                            ),
+                            _Step(
+                              text: stage == MakingStage.sound
+                                  ? ref.read(videoDraftProvider)?.sound != null
+                                        ? 'Adding your sound'
+                                        : 'Saving your sticker'
+                                  : 'Final check',
+                              state:
+                                  stage == MakingStage.checking ||
+                                      stage == MakingStage.sound
+                                  ? _StepState.now
+                                  : _StepState.todo,
+                            ),
+                          ],
+                        ],
+                      ),
+                    );
                   },
                 ),
-                _Step(
-                  text: stage == MakingStage.sound
-                      ? 'Preparing the sound version'
-                      : 'Final check',
-                  state:
-                      stage == MakingStage.checking ||
-                          stage == MakingStage.sound
-                      ? _StepState.now
-                      : _StepState.todo,
-                ),
-              ],
-              const Spacer(),
+              ),
+              const SizedBox(height: 8),
               SecondaryPillButton(
                 label: _error == null ? 'Cancel' : 'Back to the editor',
                 onPressed: _cancel,
@@ -248,7 +276,7 @@ class _Step extends StatelessWidget {
         height: 24,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          border: Border.all(color: const Color(0xFFC4C4CC), width: 2),
+          border: Border.all(color: PeelColors.hairline, width: 2),
         ),
       ),
     };
@@ -276,50 +304,6 @@ class _Step extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// The first frame as the sticker will look: your framing, with your text.
-class _StickerFrame extends StatelessWidget {
-  const _StickerFrame({required this.frame, required this.draft});
-
-  final Uint8List? frame;
-  final VideoDraft? draft;
-
-  @override
-  Widget build(BuildContext context) {
-    final d = draft;
-    final bytes = frame;
-    if (d == null || bytes == null) return const SizedBox();
-    return LayoutBuilder(
-      builder: (context, box) {
-        final inner = box.maxWidth;
-        final w = d.info.width.toDouble();
-        final h = d.info.height.toDouble();
-        final scale = inner / (math.min(w, h) * d.crop.size);
-        final vw = w * scale;
-        final vh = h * scale;
-        return Stack(
-          children: [
-            Positioned(
-              left: -d.crop.left * vw,
-              top: -d.crop.top * vh,
-              width: vw,
-              height: vh,
-              child: Image.memory(
-                bytes,
-                fit: BoxFit.fill,
-                gaplessPlayback: true,
-              ),
-            ),
-            if (d.caption case final caption?)
-              Positioned.fill(
-                child: CustomPaint(painter: CaptionPainter(caption)),
-              ),
-          ],
-        );
-      },
     );
   }
 }

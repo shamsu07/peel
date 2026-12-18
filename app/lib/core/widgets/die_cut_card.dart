@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../design/tokens.dart';
+import 'peel_press.dart';
 
 /// A UI card that looks like a die-cut sticker: pastel fill, white edge,
 /// soft shadow and an optional slight tilt.
@@ -72,7 +73,8 @@ class DieCutCard extends StatelessWidget {
       button: onTap != null,
       label: semanticLabel,
       excludeSemantics: semanticLabel != null,
-      child: card,
+      onTap: semanticLabel != null ? onTap : null,
+      child: onTap == null ? card : PeelPress(child: card),
     );
   }
 }

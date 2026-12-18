@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show DragStartBehavior;
-
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/design/tokens.dart';
@@ -25,6 +25,7 @@ class SoundTrimmer extends StatefulWidget {
     this.onDragStart,
     this.levels = const [],
     this.playheadMs,
+    this.timeline,
   });
 
   final int totalMs;
@@ -38,6 +39,9 @@ class SoundTrimmer extends StatefulWidget {
   final VoidCallback? onDragStart;
   final List<double> levels;
 
+  /// Video thumbnails spanning the full duration, in place of the audio bars.
+  final Widget? timeline;
+
   /// Where playback is, from the start of the whole sound; null when quiet.
   final int? playheadMs;
 
@@ -48,7 +52,8 @@ class SoundTrimmer extends StatefulWidget {
 enum _Grab { start, end, part }
 
 class _SoundTrimmerState extends State<SoundTrimmer> {
-  static const _handle = 22.0;
+  static const _grip = 22.0;
+  static const _windowMs = 20000;
   static const _height = 64.0;
 
   _Grab? _grab;
@@ -57,6 +62,29 @@ class _SoundTrimmerState extends State<SoundTrimmer> {
   double _dx = 0;
 
   int get _total => math.max(1, widget.totalMs);
+  int? _dragOrigin;
+  int? _dragSpan;
+
+  // Zoom the time scale itself. Enlarging only the outline would suggest
+  // that a 0.5 s slice of a long video includes unrelated frames.
+  int _span(double width) {
+    final fit = (widget.lengthMs * width / (PeelSpace.minTouch * 3)).floor();
+    final normal = math.min(_windowMs, _total);
+    return math.max(widget.lengthMs, math.min(_dragSpan ?? normal, fit));
+  }
+
+  // Freeze the origin on touch-down. Follow the selection if it moves past
+  // the visible edge, then centre it again on release.
+  int _origin(int span) {
+    final start = widget.startMs;
+    final end = start + widget.lengthMs;
+    final centre = start + widget.lengthMs ~/ 2;
+    return (_dragOrigin ?? (centre - span ~/ 2)).clamp(
+      math.max(0, end - span),
+      math.min(start, _total - span),
+    );
+  }
+
   int get _min => math.min(widget.minMs, _total);
   int get _max => math.min(widget.maxMs, _total);
 
@@ -88,9 +116,13 @@ class _SoundTrimmerState extends State<SoundTrimmer> {
     }
   }
 
-  void _begin(_Grab grab) {
+  void _begin(_Grab grab, double width) {
     widget.onDragStart?.call();
-    _grab = grab;
+    setState(() {
+      _dragSpan = _span(width);
+      _dragOrigin = _origin(_dragSpan!);
+      _grab = grab;
+    });
     _fromStart = widget.startMs;
     _fromLength = widget.lengthMs;
     _dx = 0;
@@ -101,245 +133,206 @@ class _SoundTrimmerState extends State<SoundTrimmer> {
     final grab = _grab;
     if (grab == null) return;
     _dx += dx;
-    final ms = (_dx / width * _total).round();
+    final ms = (_dx / width * _dragSpan!).round();
     final (start, length) = _moved(grab, _fromStart, _fromLength, ms);
     if (start != widget.startMs || length != widget.lengthMs) {
+      final limit = grab == _Grab.part
+          ? start == 0 || start + length == _total
+          : length == _min || length == _max;
+      if (limit) HapticFeedback.selectionClick();
       widget.onChanged(start, length);
     }
   }
 
-  void _end() => _grab = null;
+  void _end() => setState(() {
+    _grab = null;
+    _dragOrigin = null;
+    _dragSpan = null;
+  });
 
-  /// A tap outside the part moves the part so it's centred there.
-  void _tapAt(double x, double width) {
-    widget.onDragStart?.call();
-    final at = (x / width * _total).round();
+  void _jump(int at) {
     final (start, length) = _fit(at - widget.lengthMs ~/ 2, widget.lengthMs);
     widget.onChanged(start, length);
   }
 
-  /// Nudges for screen readers: 0.1 s a step.
-  void _nudge(_Grab grab, int ms) {
-    final (start, length) = _moved(grab, widget.startMs, widget.lengthMs, ms);
-    widget.onChanged(start, length);
-  }
+  // Use the same clamping for spoken values, screen reader adjustments and
+  // gestures. The overview jumps further than a 100 ms precision nudge.
+  Widget _adjustable({
+    required _Grab grab,
+    required String label,
+    required Widget child,
+    int step = 100,
+  }) {
+    final start = widget.startMs;
+    final length = widget.lengthMs;
+    final less = _moved(grab, start, length, -step);
+    final more = _moved(grab, start, length, step);
+    String value((int, int) part) =>
+        clock(part.$1 + (grab == _Grab.end ? part.$2 : 0));
+    void move((int, int) part) {
+      widget.onDragStart?.call();
+      widget.onChanged(part.$1, part.$2);
+    }
 
-  @override
-  Widget build(BuildContext context) {
-    final ink = PeelColors.ink;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SizedBox(
-          height: _height,
-          child: LayoutBuilder(
-            builder: (context, box) {
-              final w = box.maxWidth;
-              double x(int ms) => ms / _total * w;
-              // Never narrower than its two handles plus a gap, so it can
-              // always be grabbed; still placed where the part really is.
-              var left = x(widget.startMs);
-              var right = x(widget.startMs + widget.lengthMs);
-              const minWidth = _handle * 2 + 12;
-              if (right - left < minWidth) {
-                final mid = (left + right) / 2;
-                left = (mid - minWidth / 2).clamp(0, math.max(0, w - minWidth));
-                right = left + minWidth;
-              }
-              final playhead = widget.playheadMs;
-              return Stack(
-                clipBehavior: Clip.none,
-                children: [
-                  // The whole sound. Tapping it moves the part there.
-                  Positioned.fill(
-                    top: 4,
-                    bottom: 4,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTapUp: (e) => _tapAt(e.localPosition.dx, w),
-                      child: ClipRSuperellipse(
-                        borderRadius: BorderRadius.circular(14),
-                        child: ColoredBox(
-                          color: PeelColors.surface,
-                          child: CustomPaint(
-                            painter: _BarsPainter(
-                              levels: widget.levels,
-                              lit: ink,
-                              dim: ink.withValues(alpha: 0.2),
-                              fromX: x(widget.startMs),
-                              toX: x(widget.startMs + widget.lengthMs),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  // The part: drag the middle to move it, the ends to trim.
-                  Positioned(
-                    left: left,
-                    width: right - left,
-                    top: 0,
-                    bottom: 0,
-                    child: Semantics(
-                      label:
-                          'Chosen part, ${_seconds(widget.lengthMs)} of ${_seconds(_total)}',
-                      onIncrease: () => _nudge(_Grab.part, 100),
-                      onDecrease: () => _nudge(_Grab.part, -100),
-                      child: GestureDetector(
-                        behavior: HitTestBehavior.opaque,
-                        // Counts from the touch, so the part keeps up with
-                        // the finger from the first pixel.
-                        dragStartBehavior: DragStartBehavior.down,
-                        onHorizontalDragStart: (_) => _begin(_Grab.part),
-                        onHorizontalDragUpdate: (e) => _drag(e.delta.dx, w),
-                        onHorizontalDragEnd: (_) => _end(),
-                        child: DecoratedBox(
-                          decoration: ShapeDecoration(
-                            shape: RoundedSuperellipseBorder(
-                              borderRadius: BorderRadius.circular(16),
-                              side: BorderSide(color: ink, width: 3),
-                            ),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              _Handle(
-                                left: true,
-                                label: 'Start of the sound',
-                                onStart: () => _begin(_Grab.start),
-                                onDrag: (dx) => _drag(dx, w),
-                                onEnd: _end,
-                                onIncrease: () => _nudge(_Grab.start, 100),
-                                onDecrease: () => _nudge(_Grab.start, -100),
-                              ),
-                              _Handle(
-                                left: false,
-                                label: 'End of the sound',
-                                onStart: () => _begin(_Grab.end),
-                                onDrag: (dx) => _drag(dx, w),
-                                onEnd: _end,
-                                onIncrease: () => _nudge(_Grab.end, 100),
-                                onDecrease: () => _nudge(_Grab.end, -100),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  if (playhead != null)
-                    Positioned(
-                      left: x(playhead.clamp(0, _total)) - 1.5,
-                      top: 0,
-                      bottom: 0,
-                      width: 3,
-                      child: IgnorePointer(
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: PeelColors.electric,
-                            borderRadius: BorderRadius.circular(2),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 6),
-        // The part's times can give way on a narrow screen; its length
-        // always shows.
-        Row(
-          children: [
-            Expanded(
-              child: Text(
-                '${clock(widget.startMs)} – ${clock(widget.startMs + widget.lengthMs)}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: PeelType.caption(),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Text.rich(
-              TextSpan(
-                children: [
-                  TextSpan(
-                    text: _seconds(widget.lengthMs),
-                    style: PeelType.caption(color: ink)
-                        .copyWith(fontWeight: FontWeight.w800),
-                  ),
-                  TextSpan(text: ' of ${_seconds(_total)}'),
-                ],
-              ),
-              maxLines: 1,
-              style: PeelType.caption(),
-            ),
-          ],
-        ),
-      ],
+    return Semantics(
+      container: true,
+      excludeSemantics: true,
+      slider: true,
+      label: label,
+      value: value((start, length)),
+      increasedValue: value(more),
+      decreasedValue: value(less),
+      onIncrease: more == (start, length) ? null : () => move(more),
+      onDecrease: less == (start, length) ? null : () => move(less),
+      child: child,
     );
   }
-}
 
-/// "0:03.2": minutes, seconds and tenths.
-String clock(int ms) {
-  final m = ms ~/ 60000;
-  final s = (ms % 60000) / 1000;
-  return '$m:${s.toStringAsFixed(1).padLeft(4, '0')}';
-}
-
-String _seconds(int ms) => '${(ms / 1000).toStringAsFixed(1)} s';
-
-class _Handle extends StatelessWidget {
-  const _Handle({
-    required this.left,
-    required this.label,
-    required this.onStart,
-    required this.onDrag,
-    required this.onEnd,
-    required this.onIncrease,
-    required this.onDecrease,
-  });
-
-  final bool left;
-  final String label;
-  final VoidCallback onStart;
-  final ValueChanged<double> onDrag;
-  final VoidCallback onEnd;
-  final VoidCallback onIncrease;
-  final VoidCallback onDecrease;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      label: label,
-      slider: true,
-      onIncrease: onIncrease,
-      onDecrease: onDecrease,
+  /// A long soundtrack can be several minutes. Jump across it here while
+  /// keeping the main strip precise enough for sub-second edits.
+  Widget _overview(double width) {
+    void jump(double x) => _jump((x / width * _total).round());
+    final left = widget.startMs / _total * width;
+    final right = (widget.startMs + widget.lengthMs) / _total * width;
+    final indicator = math.max(6.0, right - left);
+    return _adjustable(
+      label:
+          'Jump through the full ${widget.timeline == null ? 'sound' : 'video'}',
+      grab: _Grab.part,
+      step: 5000,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
-        dragStartBehavior: DragStartBehavior.down,
-        onHorizontalDragStart: (_) => onStart(),
-        onHorizontalDragUpdate: (e) => onDrag(e.delta.dx),
-        onHorizontalDragEnd: (_) => onEnd(),
-        child: Container(
-          width: _SoundTrimmerState._handle,
-          decoration: ShapeDecoration(
-            color: PeelColors.ink,
-            shape: RoundedSuperellipseBorder(
+        onTapUp: (e) {
+          widget.onDragStart?.call();
+          jump(e.localPosition.dx);
+        },
+        onHorizontalDragStart: (e) {
+          widget.onDragStart?.call();
+          jump(e.localPosition.dx);
+        },
+        onHorizontalDragUpdate: (e) => jump(e.localPosition.dx),
+        child: SizedBox(
+          height: PeelSpace.minTouch,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _track(left, right, widget.timeline),
+              Positioned(
+                left: ((left + right - indicator) / 2).clamp(
+                  0,
+                  width - indicator,
+                ),
+                width: indicator,
+                top: 0,
+                bottom: 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: PeelColors.ink, width: 3),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _track(
+    double left,
+    double right,
+    Widget? timeline, {
+    int origin = 0,
+    int? span,
+  }) {
+    final ink = PeelColors.ink;
+    final dim = PeelColors.paper.withValues(alpha: 0.72);
+    return ClipRSuperellipse(
+      borderRadius: BorderRadius.circular(14),
+      child: ColoredBox(
+        color: PeelColors.surface,
+        child: timeline == null
+            ? CustomPaint(
+                painter: _BarsPainter(
+                  levels: widget.levels,
+                  origin: origin / _total,
+                  span: (span ?? _total) / _total,
+                  lit: ink,
+                  dim: ink.withValues(alpha: 0.22),
+                  fromX: left,
+                  toX: right,
+                ),
+              )
+            : Stack(
+                fit: StackFit.expand,
+                children: [
+                  timeline,
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    bottom: 0,
+                    width: left,
+                    child: ColoredBox(color: dim),
+                  ),
+                  Positioned.fill(
+                    left: right,
+                    child: ColoredBox(color: dim),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+
+  Widget _dragTarget(_Grab grab, String label, double width, Widget child) =>
+      _adjustable(
+        label: label,
+        grab: grab,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          dragStartBehavior: DragStartBehavior.down,
+          onHorizontalDragStart: (_) => _begin(grab, width),
+          onHorizontalDragUpdate: (e) => _drag(e.delta.dx, width),
+          onHorizontalDragEnd: (_) => _end(),
+          onHorizontalDragCancel: () {
+            if (_grab == grab) _end();
+          },
+          child: child,
+        ),
+      );
+
+  Widget _handle(_Grab grab, double width, double target) {
+    final left = grab == _Grab.start;
+    final sound = widget.timeline == null;
+    final label = left
+        ? (sound ? 'Start of the sound' : 'Start of clip')
+        : (sound ? 'End of the sound' : 'End of clip');
+    return SizedBox(
+      width: target,
+      child: _dragTarget(
+        grab,
+        label,
+        width,
+        Align(
+          alignment: left ? Alignment.centerLeft : Alignment.centerRight,
+          child: Container(
+            width: _grip,
+            decoration: BoxDecoration(
+              color: PeelColors.ink,
               borderRadius: left
                   ? const BorderRadius.horizontal(left: Radius.circular(12))
                   : const BorderRadius.horizontal(right: Radius.circular(12)),
             ),
-          ),
-          child: Center(
-            child: Container(
-              width: 3,
-              height: 18,
-              decoration: ShapeDecoration(
-                color: PeelColors.surface,
-                shape: RoundedSuperellipseBorder(
+            child: Center(
+              child: AnimatedContainer(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 110),
+                width: 3,
+                height: _grab == grab ? 30 : 18,
+                decoration: BoxDecoration(
+                  color: PeelColors.surface,
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -349,13 +342,148 @@ class _Handle extends StatelessWidget {
       ),
     );
   }
+
+  Widget _strip(double width) {
+    final span = _span(width);
+    final origin = _origin(span);
+    double x(int ms) => (ms - origin) / span * width;
+    final left = x(widget.startMs);
+    final right = x(widget.startMs + widget.lengthMs);
+    final target = math.min(PeelSpace.minTouch, width / 3);
+    final playhead = widget.playheadMs;
+    final ink = PeelColors.ink;
+    return SizedBox(
+      height: _height,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            top: 4,
+            bottom: 4,
+            child: GestureDetector(
+              excludeFromSemantics: true,
+              behavior: HitTestBehavior.opaque,
+              onTapUp: (e) {
+                widget.onDragStart?.call();
+                _jump(origin + (e.localPosition.dx / width * span).round());
+              },
+              child: _track(
+                left,
+                right,
+                span == _total ? widget.timeline : null,
+                origin: origin,
+                span: span,
+              ),
+            ),
+          ),
+          Positioned(
+            left: left,
+            width: right - left,
+            top: 0,
+            bottom: 0,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: BorderSide(color: ink, width: 3),
+                ),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _handle(_Grab.start, width, target),
+                  Expanded(
+                    child: _dragTarget(
+                      _Grab.part,
+                      'Chosen part, ${_seconds(widget.lengthMs)} of ${_seconds(_total)}',
+                      width,
+                      const SizedBox.expand(),
+                    ),
+                  ),
+                  _handle(_Grab.end, width, target),
+                ],
+              ),
+            ),
+          ),
+          if (playhead != null)
+            Positioned(
+              left: x(playhead).clamp(1.5, width - 1.5) - 1.5,
+              top: 0,
+              bottom: 0,
+              width: 3,
+              child: IgnorePointer(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: PeelColors.electric,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = PeelType.caption().copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return LayoutBuilder(
+      builder: (_, box) => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _strip(box.maxWidth),
+          if (_span(box.maxWidth) < _total) ...[
+            const SizedBox(height: 8),
+            _overview(box.maxWidth),
+          ],
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            children: [
+              Text(
+                '${clock(widget.startMs)} – ${clock(widget.startMs + widget.lengthMs)}',
+                style: style,
+              ),
+              Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: _seconds(widget.lengthMs),
+                      style: PeelType.label().copyWith(fontSize: 14),
+                    ),
+                    TextSpan(text: ' of ${_seconds(_total)}'),
+                  ],
+                ),
+                style: style,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
 }
+
+/// "0:03.2": minutes, seconds and tenths, rounded across minute boundaries.
+String clock(int ms) {
+  final tenths = (ms / 100).round();
+  final seconds = (tenths ~/ 10 % 60).toString().padLeft(2, '0');
+  return '${tenths ~/ 600}:$seconds.${tenths % 10}';
+}
+
+String _seconds(int ms) =>
+    ms >= 60000 ? clock(ms) : '${(ms / 1000).toStringAsFixed(1)} s';
 
 /// Bars across the whole sound: loudness for a recording, an even timeline
 /// otherwise. Bars in the chosen part are dark, the rest faint.
 class _BarsPainter extends CustomPainter {
   _BarsPainter({
     required this.levels,
+    required this.origin,
+    required this.span,
     required this.lit,
     required this.dim,
     required this.fromX,
@@ -363,6 +491,8 @@ class _BarsPainter extends CustomPainter {
   });
 
   final List<double> levels;
+  final double origin;
+  final double span;
   final Color lit;
   final Color dim;
   final double fromX;
@@ -380,10 +510,9 @@ class _BarsPainter extends CustomPainter {
       final cx = (i + 0.5) * size.width / count;
       final level = levels.isEmpty
           ? 0.3
-          : levels[(cx / size.width * levels.length).floor().clamp(
-              0,
-              levels.length - 1,
-            )];
+          : levels[((origin + cx / size.width * span) * levels.length)
+                .floor()
+                .clamp(0, levels.length - 1)];
       final h = math.max(4.0, (size.height - 16) * level.clamp(0.08, 1.0));
       paint
         ..color = cx >= fromX && cx <= toX ? lit : dim
@@ -399,6 +528,8 @@ class _BarsPainter extends CustomPainter {
   @override
   bool shouldRepaint(_BarsPainter old) =>
       old.levels != levels ||
+      old.origin != origin ||
+      old.span != span ||
       old.fromX != fromX ||
       old.toX != toX ||
       old.lit != lit ||

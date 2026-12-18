@@ -3,6 +3,7 @@ package app.peel.peel
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -35,19 +36,30 @@ class MainActivity : FlutterActivity() {
                         result,
                     )
                     "openWhatsApp" -> result.success(openWhatsApp())
-                    "openStore" -> result.success(openStore())
+                    "openStore" -> result.success(openStore(call.argument<Boolean>("business")))
                     else -> result.notImplemented()
                 }
             }
-        // Opens a link in the browser: the update download, for the APK
-        // from peelsticker.fun. Only https links.
+        // System actions. Only HTTPS links or Peel's own settings.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "peel/system")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
                     "openUrl" -> result.success(openUrl(call.argument<String>("url")))
+                    "openAppSettings" -> result.success(openAppSettings())
                     else -> result.notImplemented()
                 }
             }
+    }
+
+    private fun openAppSettings(): Boolean {
+        return try {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            true
+        } catch (e: ActivityNotFoundException) {
+            false
+        } catch (e: SecurityException) {
+            false
+        }
     }
 
     private fun openUrl(url: String?): Boolean {
@@ -69,9 +81,13 @@ class MainActivity : FlutterActivity() {
     }
 
     /** WhatsApp's page in the Play Store (or the web), to update it. */
-    private fun openStore(): Boolean {
-        val pkg = listOf(WhatsAppApps.CONSUMER, WhatsAppApps.BUSINESS)
-            .firstOrNull { WhatsAppApps.isInstalled(this, it) } ?: WhatsAppApps.CONSUMER
+    private fun openStore(business: Boolean?): Boolean {
+        val pkg = when (business) {
+            true -> WhatsAppApps.BUSINESS
+            false -> WhatsAppApps.CONSUMER
+            null -> listOf(WhatsAppApps.CONSUMER, WhatsAppApps.BUSINESS)
+                .firstOrNull { WhatsAppApps.isInstalled(this, it) } ?: WhatsAppApps.CONSUMER
+        }
         for (uri in listOf("market://details?id=$pkg", "https://play.google.com/store/apps/details?id=$pkg")) {
             try {
                 startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))

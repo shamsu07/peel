@@ -118,8 +118,11 @@ class WhatsAppBridge {
       (await _channel.invokeMethod<bool>('openWhatsApp')) ?? false;
 
   /// Opens WhatsApp's page in the Play Store or App Store, to update it.
-  Future<bool> openStore() async =>
-      (await _channel.invokeMethod<bool>('openStore')) ?? false;
+  Future<bool> openStore({bool? business}) async =>
+      (await _channel.invokeMethod<bool>('openStore', {
+        'business': ?business,
+      })) ??
+      false;
 
   /// Validates [pack], then asks WhatsApp to add (or refresh) it.
   Future<AddPackResult> addPack(PackStore store, PackEntry pack) async {

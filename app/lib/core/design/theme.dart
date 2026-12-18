@@ -15,15 +15,20 @@ ThemeData buildPeelTheme() {
     onSecondary: PeelColors.white,
     surface: PeelColors.surface,
     onSurface: PeelColors.ink,
-    error: const Color(0xFFB42318),
-    onError: PeelColors.white,
+    error: PeelColors.danger,
+    onError: PeelColors.surface,
   );
 
   return ThemeData(
     useMaterial3: true,
+    fontFamily: PeelType.useBrandFonts ? PeelType.family : null,
     brightness: dark ? Brightness.dark : Brightness.light,
     colorScheme: scheme,
     scaffoldBackgroundColor: PeelColors.paper,
+    bottomSheetTheme: BottomSheetThemeData(
+      dragHandleColor: PeelColors.muted.withValues(alpha: 0.6),
+      dragHandleSize: const Size(38, 5),
+    ),
     splashFactory: InkRipple.splashFactory,
     textTheme: TextTheme(
       displayLarge: PeelType.display(),

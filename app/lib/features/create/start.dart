@@ -10,9 +10,10 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/routing/routes.dart';
 import '../../core/widgets/common.dart';
-import '../../core/widgets/die_cut_card.dart';
+import '../../core/widgets/peel_press.dart';
 import '../../create/drafts.dart';
 import '../../sticker_engine/whatsapp_rules.dart';
+import 'source_art.dart';
 
 final _picker = ImagePicker();
 
@@ -45,7 +46,8 @@ Future<void> startVideo(BuildContext context, WidgetRef ref) async {
     final picked = await _picker.pickVideo(source: ImageSource.gallery);
     if (picked == null || !context.mounted) return;
     final info = await ref.read(nativeProvider).videoInfo(picked.path);
-    if (info.durationMs <= 0 || info.width <= 0) {
+    if (!context.mounted) return;
+    if (info.durationMs <= 0 || info.width <= 0 || info.height <= 0) {
       if (context.mounted) {
         showPeelSnack(context, 'That video can’t be read. Try another one.');
       }
@@ -71,155 +73,122 @@ Future<void> startVideo(BuildContext context, WidgetRef ref) async {
   }
 }
 
-/// "New sticker." sheet (Create on the design canvas).
-Future<void> showCreateSheet(BuildContext context, WidgetRef ref) {
-  return showPeelSheet<void>(context, (sheet) {
-    void then(Future<void> Function() action) {
-      Navigator.of(sheet).pop();
-      action();
-    }
-
-    return PeelSheet(
-      title: 'New sticker.',
+/// Return the choice first so repeated taps cannot launch two pickers or
+/// pop the underlying screen during the closing animation.
+Future<void> showCreateSheet(
+  BuildContext context,
+  WidgetRef ref, {
+  bool forSound = false,
+}) async {
+  final source = await showPeelSheet<StickerSourceArt>(
+    context,
+    (sheet) => PeelSheet(
+      title: forSound ? 'Stickers with sound.' : 'New sticker.',
+      subtitle: forSound
+          ? 'Pick a photo or video, then tap Add sound in the editor.'
+          : null,
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: _SourceTile(
-                  pair: PeelPairs.mint,
-                  icon: Icons.image_rounded,
-                  title: 'Photo',
-                  caption: 'From your gallery',
-                  tilt: -1.5,
-                  onTap: () =>
-                      then(() => startPhoto(context, ImageSource.gallery)),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _SourceTile(
-                  pair: PeelPairs.bubblegum,
-                  icon: Icons.smart_display_rounded,
-                  title: 'Video',
-                  caption: 'Up to 10 s',
-                  tilt: 1.5,
-                  onTap: () => then(() => startVideo(context, ref)),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-          Material(
-            color: PeelColors.paper,
-            shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(22),
+          for (final item in StickerSourceArt.values)
+            _SourceRow(
+              source: item,
+              onTap: () {
+                if (ModalRoute.of(sheet)?.isCurrent == true) {
+                  Navigator.of(sheet).pop(item);
+                }
+              },
             ),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(22),
-              onTap: () => then(() => startPhoto(context, ImageSource.camera)),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 44,
-                      height: 44,
-                      decoration: BoxDecoration(
-                        color: PeelColors.surface,
-                        shape: BoxShape.circle,
-                      ),
-                      child: const Icon(Icons.photo_camera_rounded, size: 22),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        'Take a photo now',
-                        style: PeelType.label().copyWith(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
-                    ),
-                    const Icon(Icons.chevron_right_rounded),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Icon(Icons.volume_up_rounded, size: 16, color: PeelColors.muted),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  'You can add a sound to either one in the next step.',
-                  style: PeelType.caption().copyWith(fontSize: 13),
-                ),
-              ),
-            ],
-          ),
         ],
       ),
-    );
-  });
+    ),
+  );
+  if (!context.mounted || source == null) return;
+  switch (source) {
+    case StickerSourceArt.photo:
+      await startPhoto(context, ImageSource.gallery);
+    case StickerSourceArt.video:
+      await startVideo(context, ref);
+    case StickerSourceArt.camera:
+      await startPhoto(context, ImageSource.camera);
+  }
 }
 
-class _SourceTile extends StatelessWidget {
-  const _SourceTile({
-    required this.pair,
-    required this.icon,
-    required this.title,
-    required this.caption,
-    required this.tilt,
-    required this.onTap,
-  });
-
-  final InkPair pair;
-  final IconData icon;
-  final String title;
-  final String caption;
-  final double tilt;
+class _SourceRow extends StatelessWidget {
+  const _SourceRow({required this.source, required this.onTap});
+  final StickerSourceArt source;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    return DieCutCard(
-      color: pair.fill,
-      tiltDegrees: tilt,
-      radius: 26,
+    final (title, hint) = switch (source) {
+      StickerSourceArt.photo => ('Choose a photo', 'Remove the background'),
+      StickerSourceArt.video => ('Choose a video', 'Clips up to 10 seconds'),
+      StickerSourceArt.camera => ('Camera', 'Take a new photo'),
+    };
+    return Semantics(
+      button: true,
+      label: '$title. $hint',
       onTap: onTap,
-      semanticLabel: '$title. $caption',
-      padding: const EdgeInsets.all(9),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 122),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Container(
-              width: 46,
-              height: 46,
-              // White on the pastel card in both modes.
-              decoration: const BoxDecoration(
-                color: PeelColors.white,
-                shape: BoxShape.circle,
+      excludeSemantics: true,
+      child: PeelPress(
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(18),
+          child: Row(
+            children: [
+              SourceArt(source),
+              const SizedBox(width: 14),
+              Expanded(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: source == StickerSourceArt.camera
+                        ? null
+                        : Border(
+                            bottom: BorderSide(
+                              color: PeelColors.hairline,
+                              width: 0,
+                            ),
+                          ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 18),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                title,
+                                style: PeelType.label().copyWith(
+                                  fontSize: 19,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                              const SizedBox(height: 3),
+                              Text(
+                                hint,
+                                style: PeelType.caption().copyWith(
+                                  fontSize: 14,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const SizedBox(width: 4),
+                        Icon(
+                          Icons.chevron_right_rounded,
+                          color: PeelColors.muted,
+                          size: 22,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-              child: Icon(icon, color: pair.ink, size: 24),
-            ),
-            const SizedBox(height: 14),
-            Text(
-              title,
-              style: PeelType.cardTitle(color: pair.ink).copyWith(fontSize: 24),
-            ),
-            const SizedBox(height: 3),
-            Text(
-              caption,
-              style: PeelType.caption(color: pair.ink).copyWith(fontSize: 13),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

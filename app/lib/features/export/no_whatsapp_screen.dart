@@ -3,11 +3,11 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_state.dart';
-import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/routing/routes.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/pill_buttons.dart';
+import 'export_layout.dart';
 import 'sticker_actions.dart';
 import 'sticker_image.dart';
 
@@ -26,63 +26,56 @@ class NoWhatsAppScreen extends ConsumerWidget {
               .where((r) => r.id == id)
               .firstOrNull;
 
-    return Scaffold(
-      body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            PeelSpace.gutter,
-            8,
-            PeelSpace.gutter,
-            20,
+    final compact = MediaQuery.sizeOf(context).height < 700;
+    return ExportLayout(
+      heading: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const PeelHeader(),
+          const SizedBox(height: 12),
+          Semantics(
+            header: true,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                'WhatsApp isn’t\ninstalled.',
+                style: PeelType.title(size: compact ? 40 : 46),
+              ),
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const PeelHeader(),
-              const SizedBox(height: 10),
-              Text(
-                'WhatsApp isn’t on this phone.',
-                style: PeelType.title(size: 44),
-              ),
-              const SizedBox(height: 12),
-              Text(
-                'Your sticker is saved in Peel. Install WhatsApp from the app '
-                'store, then come back and tap Add to WhatsApp.',
-                style: PeelType.body(),
-              ),
-              const SizedBox(height: 20),
-              if (record != null)
-                Center(child: StickerImage(record, size: 170, animate: true)),
-              const Spacer(),
-              if (record != null) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: SecondaryPillButton(
-                        label: 'Save to Photos',
-                        leading: const Icon(Icons.download_rounded, size: 18),
-                        onPressed: () => saveToPhotos(context, ref, record),
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: SecondaryPillButton(
-                        label: 'Share',
-                        leading: const Icon(Icons.ios_share_rounded, size: 18),
-                        onPressed: () => shareSticker(ref, record),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-              ],
-              PrimaryPillButton(
-                label: 'Back to my stickers',
-                onPressed: () => context.go(Routes.home),
-              ),
-            ],
+          const SizedBox(height: 12),
+          Text(
+            '${record == null ? 'Your stickers are' : 'Your sticker is'} safe in Peel. '
+            'Install WhatsApp, then come back and tap Add to WhatsApp.',
+            style: PeelType.body(),
           ),
-        ),
+        ],
+      ),
+      content: record == null
+          ? const SizedBox.shrink()
+          : Center(
+              child: StickerImage(
+                record,
+                size: compact ? 80 : 178,
+                animate: true,
+              ),
+            ),
+      actions: Column(
+        children: [
+          if (record != null) ...[
+            SaveAndShare(record),
+            const SizedBox(height: 10),
+          ],
+          SecondaryPillButton(
+            label: 'Back to my stickers',
+            onPressed: () => context.go(Routes.home),
+          ),
+        ],
+      ),
+      primary: PrimaryPillButton.whatsApp(
+        label: 'Get WhatsApp',
+        leading: const Icon(Icons.open_in_new_rounded, size: 20),
+        onPressed: () => openWhatsApp(context, ref, store: true),
       ),
     );
   }

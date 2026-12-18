@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:video_player/video_player.dart';
 
 import '../../app_state.dart';
+import '../../core/widgets/common.dart';
 import '../../library/sticker_record.dart';
 import '../../sticker_engine/composer.dart';
 import '../../sticker_engine/sticker_check.dart';
@@ -28,13 +29,25 @@ class StickerPreview extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final library = ref.watch(libraryStoreProvider).value;
     final video = record.handoffVideo;
-    if (library != null &&
+    final src = soundSource(library, record);
+    if (!MediaQuery.disableAnimationsOf(context) &&
+        library != null &&
         record.kind == StickerKind.moving &&
         record.hasSound &&
         video != null) {
-      return _SyncedVideoSticker(path: library.file(video).path, size: size);
+      return _SyncedVideoSticker(
+        path: library.file(video).path,
+        size: size,
+        record: record,
+        fallback: src == null
+            ? null
+            : SoundPlayButton(
+                path: src.path,
+                startMs: src.startMs,
+                durationMs: src.durationMs,
+              ),
+      );
     }
-    final src = soundSource(library, record);
     return SizedBox.square(
       dimension: size,
       child: Stack(
@@ -45,8 +58,8 @@ class StickerPreview extends ConsumerWidget {
           ),
           if (src != null)
             Positioned(
-              left: -4,
-              bottom: -4,
+              left: 0,
+              bottom: 0,
               child: SoundPlayButton(
                 path: src.path,
                 startMs: src.startMs,
@@ -60,8 +73,15 @@ class StickerPreview extends ConsumerWidget {
 }
 
 class _SyncedVideoSticker extends StatefulWidget {
-  const _SyncedVideoSticker({required this.path, required this.size});
+  const _SyncedVideoSticker({
+    required this.path,
+    required this.size,
+    required this.record,
+    required this.fallback,
+  });
 
+  final StickerRecord record;
+  final Widget? fallback;
   final String path;
   final double size;
 
@@ -75,17 +95,28 @@ class _SyncedVideoStickerState extends State<_SyncedVideoSticker> {
     videoPlayerOptions: VideoPlayerOptions(mixWithOthers: true),
   );
   bool _soundOn = false;
+  bool _ready = false;
+  bool _failed = false;
 
   @override
   void initState() {
     super.initState();
-    _player.initialize().then((_) async {
+    _prepare();
+  }
+
+  Future<void> _prepare() async {
+    try {
+      await _player.initialize();
       if (!mounted) return;
       await _player.setLooping(true);
+      if (!mounted) return;
       await _player.setVolume(0);
+      if (!mounted) return;
       await _player.play();
-      setState(() {});
-    });
+      if (mounted) setState(() => _ready = true);
+    } catch (_) {
+      if (mounted) setState(() => _failed = true);
+    }
   }
 
   @override
@@ -95,16 +126,24 @@ class _SyncedVideoStickerState extends State<_SyncedVideoSticker> {
   }
 
   Future<void> _toggle() async {
+    if (!_ready) return;
     final on = !_soundOn;
     setState(() => _soundOn = on);
-    if (on) {
-      // Start from the top so the sound lines up with the moment it was
-      // made for.
-      await _player.seekTo(Duration.zero);
-      await _player.setVolume(1);
-      await _player.play();
-    } else {
-      await _player.setVolume(0);
+    try {
+      if (on) {
+        // Start from the top so the sound lines up with the moment it was
+        // made for.
+        await _player.seekTo(Duration.zero);
+        if (!mounted || !_soundOn) return;
+        await _player.setVolume(1);
+        if (mounted) await _player.play();
+      } else {
+        await _player.setVolume(0);
+      }
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _soundOn = false);
+      showPeelSnack(context, 'Couldn’t play that sound. Try again.');
     }
   }
 
@@ -122,15 +161,25 @@ class _SyncedVideoStickerState extends State<_SyncedVideoSticker> {
           Positioned.fill(
             child: ClipRRect(
               borderRadius: BorderRadius.circular(radius),
-              child: _player.value.isInitialized
+              child: _ready
                   ? VideoPlayer(_player)
-                  : const ColoredBox(color: Color(0xFFFFFFFF)),
+                  : StickerImage(widget.record, size: size, animate: _failed),
             ),
           ),
           Positioned(
-            left: -4,
-            bottom: -4,
-            child: SoundBadge(on: _soundOn, onTap: _toggle),
+            left: 0,
+            bottom: 0,
+            child: _failed
+                ? widget.fallback ?? const SizedBox.shrink()
+                : _ready
+                ? SoundBadge(on: _soundOn, onTap: _toggle)
+                : const SizedBox.square(
+                    dimension: 48,
+                    child: Padding(
+                      padding: EdgeInsets.all(14),
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    ),
+                  ),
           ),
         ],
       ),

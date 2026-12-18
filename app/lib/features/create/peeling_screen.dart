@@ -60,24 +60,33 @@ class _PeelingScreenState extends ConsumerState<PeelingScreen>
 
   Future<void> _run() async {
     final native = ref.read(nativeProvider);
-    native.prepareSegmenter();
-    final original = await decodeImage(
-      await File(widget.imagePath).readAsBytes(),
-      maxSide: 1280,
-    );
+    native.prepareSegmenter().ignore();
+    final ui.Image original;
+    try {
+      original = await decodeImage(
+        await File(widget.imagePath).readAsBytes(),
+        maxSide: 1280,
+      );
+    } catch (_) {
+      if (mounted && ModalRoute.isCurrentOf(context) == true) {
+        showPeelSnack(context, 'Couldn’t open that photo. Try another one.');
+        Navigator.of(context).pop();
+      }
+      return;
+    }
     if (!mounted) {
       original.dispose();
       return;
     }
     setState(() => _original = original);
 
-    final tmp = await getTemporaryDirectory();
-    final outPath =
-        '${tmp.path}/cutout_${DateTime.now().microsecondsSinceEpoch}.png';
     var status = 'error';
     ui.Image? cutout;
     (ui.Image, double)? edged;
     try {
+      final tmp = await getTemporaryDirectory();
+      final outPath =
+          '${tmp.path}/cutout_${DateTime.now().microsecondsSinceEpoch}.png';
       final result = await native.segmentSubject(
         widget.imagePath,
         outPath,
@@ -94,7 +103,7 @@ class _PeelingScreenState extends ConsumerState<PeelingScreen>
     } catch (_) {
       status = 'error';
     }
-    if (!mounted || _skipped) {
+    if (!mounted || _skipped || ModalRoute.isCurrentOf(context) != true) {
       cutout?.dispose();
       edged?.$1.dispose();
       return;
@@ -131,154 +140,175 @@ class _PeelingScreenState extends ConsumerState<PeelingScreen>
     _finish(null, 'skipped');
   }
 
+  Widget _preview(BuildContext context, ui.Image? image) => ClipRSuperellipse(
+    borderRadius: BorderRadius.circular(28),
+    child: ColoredBox(
+      color: PeelColors.surface,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (image != null)
+            Padding(
+              padding: const EdgeInsets.all(24),
+              child: ClipRSuperellipse(
+                borderRadius: BorderRadius.circular(18),
+                child: RawImage(image: image, fit: BoxFit.contain),
+              ),
+            ),
+          if (!MediaQuery.disableAnimationsOf(context))
+            AnimatedBuilder(
+              animation: _sweep,
+              builder: (context, _) => FractionalTranslation(
+                translation: Offset(-1.4 + 3 * _sweep.value, 0),
+                child: Transform.rotate(
+                  angle: 0.3,
+                  child: const DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          Color(0x00FFFFFF),
+                          Color(0x8CFFFFFF),
+                          Color(0x00FFFFFF),
+                        ],
+                      ),
+                    ),
+                    child: SizedBox(width: 90),
+                  ),
+                ),
+              ),
+            ),
+          Positioned(
+            top: 16,
+            left: 16,
+            child: Transform.rotate(
+              angle: -0.05,
+              child: Container(
+                padding: const EdgeInsets.fromLTRB(9, 7, 12, 7),
+                decoration: ShapeDecoration(
+                  color: PeelColors.ink,
+                  shape: RoundedSuperellipseBorder(
+                    borderRadius: BorderRadius.circular(999),
+                    side: BorderSide(color: PeelColors.surface, width: 3),
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.auto_awesome,
+                      size: 14,
+                      color: PeelColors.surface,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Peeling…',
+                      style: PeelType.caption(color: PeelColors.surface)
+                          .copyWith(fontWeight: FontWeight.w700),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
     final image = _original;
     return Scaffold(
       body: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(
-            PeelSpace.gutter,
-            8,
-            PeelSpace.gutter,
-            30,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              const PeelHeader(title: 'Photo sticker'),
-              const SizedBox(height: 14),
-              Expanded(
-                flex: 0,
-                child: SizedBox(
-                  height: 300,
-                  child: ClipRSuperellipse(
-                    borderRadius: BorderRadius.circular(28),
-                    child: ColoredBox(
-                      color: PeelColors.surface,
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          if (image != null)
-                            Padding(
-                              padding: const EdgeInsets.all(24),
-                              child: ClipRSuperellipse(
-                                borderRadius: BorderRadius.circular(18),
-                                child: RawImage(
-                                  image: image,
-                                  fit: BoxFit.contain,
-                                ),
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 560),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(
+                PeelSpace.gutter,
+                8,
+                PeelSpace.gutter,
+                30,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const PeelHeader(title: 'Photo sticker'),
+                  const SizedBox(height: 10),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, box) => SingleChildScrollView(
+                        child: Column(
+                          children: [
+                            SizedBox(
+                              height: ((box.maxHeight - 50) * 0.58).clamp(
+                                210.0,
+                                box.maxWidth,
                               ),
+                              child: _preview(context, image),
                             ),
-                          AnimatedBuilder(
-                            animation: _sweep,
-                            builder: (context, _) => FractionalTranslation(
-                              translation: Offset(-1.4 + 3 * _sweep.value, 0),
-                              child: Transform.rotate(
-                                angle: 0.3,
-                                child: const DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      colors: [
-                                        Color(0x00FFFFFF),
-                                        Color(0x8CFFFFFF),
-                                        Color(0x00FFFFFF),
-                                      ],
+                            const SizedBox(height: 18),
+                            Semantics(
+                              liveRegion: true,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 3,
+                                      color: PeelColors.ink,
+                                      backgroundColor: PeelColors.hairline,
                                     ),
                                   ),
-                                  child: SizedBox(width: 90),
-                                ),
-                              ),
-                            ),
-                          ),
-                          Positioned(
-                            top: 16,
-                            left: 16,
-                            child: Transform.rotate(
-                              angle: -0.05,
-                              child: Container(
-                                padding: const EdgeInsets.fromLTRB(9, 7, 12, 7),
-                                decoration: ShapeDecoration(
-                                  color: PeelColors.ink,
-                                  shape: RoundedSuperellipseBorder(
-                                    borderRadius: BorderRadius.circular(999),
-                                    side: BorderSide(
-                                      color: PeelColors.surface,
-                                      width: 3,
+                                  const SizedBox(width: 10),
+                                  Flexible(
+                                    child: Text(
+                                      image == null
+                                          ? 'Opening your photo…'
+                                          : 'Finding the subject…',
+                                      style: PeelType.label().copyWith(
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w600,
+                                      ),
                                     ),
                                   ),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.auto_awesome,
-                                      size: 14,
-                                      color: PeelColors.surface,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Text(
-                                      'Peeling…',
-                                      style: PeelType.caption(
-                                        color: PeelColors.surface,
-                                      ).copyWith(fontWeight: FontWeight.w700),
-                                    ),
-                                  ],
-                                ),
+                                ],
                               ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 18),
+                            if (image != null)
+                              Center(
+                                child: TextButton(
+                                  onPressed: _skip,
+                                  style: TextButton.styleFrom(
+                                    foregroundColor: PeelColors.ink,
+                                    minimumSize: const Size(
+                                      0,
+                                      PeelSpace.minTouch,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'Use the whole photo instead',
+                                    style:
+                                        PeelType.button(
+                                          color: PeelColors.ink,
+                                        ).copyWith(
+                                          fontSize: 15,
+                                          decoration: TextDecoration.underline,
+                                        ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
+                ],
               ),
-              const SizedBox(height: 14),
-              Semantics(
-                liveRegion: true,
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 3,
-                        color: PeelColors.ink,
-                        backgroundColor: PeelColors.hairline,
-                      ),
-                    ),
-                    const SizedBox(width: 10),
-                    Text(
-                      'Finding the subject',
-                      style: PeelType.label().copyWith(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const Spacer(),
-                    Text('Done in a second', style: PeelType.caption()),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 18),
-              Center(
-                child: TextButton(
-                  onPressed: image == null ? null : _skip,
-                  style: TextButton.styleFrom(
-                    foregroundColor: PeelColors.ink,
-                    minimumSize: const Size(0, PeelSpace.minTouch),
-                  ),
-                  child: Text(
-                    'Skip, keep the whole photo',
-                    style: PeelType.button(color: PeelColors.ink).copyWith(
-                      fontSize: 15,
-                      decoration: TextDecoration.underline,
-                    ),
-                  ),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
       ),

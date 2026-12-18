@@ -11,6 +11,7 @@ import '../../core/widgets/common.dart';
 import '../../library/sticker_record.dart';
 import '../../sticker_engine/whatsapp_rules.dart';
 import '../../whatsapp/whatsapp_bridge.dart';
+import 'sticker_actions.dart';
 
 /// Which WhatsApp apps are installed, and their versions (Android only).
 final whatsAppStatusProvider = FutureProvider.autoDispose<WhatsAppStatus?>((
@@ -133,7 +134,7 @@ class UpdateWhatsAppButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pair = PeelPairs.butter;
     return FilledButton.icon(
-      onPressed: () => ref.read(bridgeProvider).openStore(),
+      onPressed: () => openWhatsApp(context, ref, store: true),
       iconAlignment: IconAlignment.end,
       icon: const Icon(Icons.open_in_new_rounded, size: 16),
       label: Text(
@@ -142,8 +143,8 @@ class UpdateWhatsAppButton extends ConsumerWidget {
       style: FilledButton.styleFrom(
         backgroundColor: pair.ink,
         foregroundColor: pair.fill,
-        minimumSize: const Size(0, 40),
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        minimumSize: const Size(0, PeelSpace.minTouch),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
         shape: const StadiumBorder(),
         textStyle: PeelType.caption().copyWith(
           fontSize: 14,
@@ -173,12 +174,16 @@ class _TextAction extends StatelessWidget {
       child: InkWell(
         borderRadius: BorderRadius.circular(8),
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 4),
-          child: Text(
-            label,
-            style: PeelType.caption(color: pair.ink)
-                .copyWith(fontSize: 14, fontWeight: FontWeight.w600),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: PeelSpace.minTouch),
+          child: Align(
+            alignment: Alignment.centerLeft,
+            widthFactor: 1,
+            child: Text(
+              label,
+              style: PeelType.caption(color: pair.ink)
+                  .copyWith(fontSize: 14, fontWeight: FontWeight.w600),
+            ),
           ),
         ),
       ),

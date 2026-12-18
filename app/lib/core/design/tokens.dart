@@ -44,8 +44,12 @@ abstract final class PeelColors {
   /// Sticker art and the "new" dot only.
   static const electric = Color(0xFF3D5AFE);
 
-  /// The "NEW" tag and close buttons.
-  static const tagRed = Color(0xFFE5383B);
+  /// White lettering on the "NEW" tag, in either appearance.
+  static const tagRed = Color(0xFFD52D39);
+
+  /// Destructive actions and errors on paper and card backgrounds.
+  static Color get danger =>
+      dark ? const Color(0xFFFF938A) : const Color(0xFFB42318);
 
   /// Soft red behind close buttons.
   static Color get closeFill =>
@@ -138,7 +142,7 @@ abstract final class PeelSpace {
   static const gap = 14.0;
 
   /// Minimum touch target on both platforms.
-  static const minTouch = 44.0;
+  static const minTouch = 48.0;
 }
 
 /// The white die-cut edge that makes UI pieces look like stickers.
