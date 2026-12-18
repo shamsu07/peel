@@ -43,32 +43,35 @@ object WhatsAppApps {
 
     /**
      * Asks WhatsApp's own provider whether our pack is in its tray.
-     * Null if that WhatsApp app is not installed; false if it is too old to
-     * answer.
+     * Only an explicit 0 means absent. A missing app/provider, an empty
+     * response or a failed query tells us nothing about a previous send.
      */
     fun hasPack(context: Context, packageName: String, identifier: String): Boolean? {
-        if (!isInstalled(context, packageName)) return null
-        val whitelistAuthority = "$packageName.provider.sticker_whitelist_check"
-        if (context.packageManager.resolveContentProvider(whitelistAuthority, 0) == null) {
-            return false
-        }
-        val uri = Uri.Builder()
-            .scheme("content")
-            .authority(whitelistAuthority)
-            .appendPath("is_whitelisted")
-            .appendQueryParameter(
-                "authority",
-                StickerContentProvider.authorityFor(context.packageName),
-            )
-            .appendQueryParameter("identifier", identifier)
-            .build()
         return try {
+            if (!isInstalled(context, packageName)) return null
+            val authority = "$packageName.provider.sticker_whitelist_check"
+            if (context.packageManager.resolveContentProvider(authority, 0) == null) return null
+            val uri = Uri.Builder()
+                .scheme("content")
+                .authority(authority)
+                .appendPath("is_whitelisted")
+                .appendQueryParameter(
+                    "authority",
+                    StickerContentProvider.authorityFor(context.packageName),
+                )
+                .appendQueryParameter("identifier", identifier)
+                .build()
             context.contentResolver.query(uri, null, null, null, null)?.use { c ->
-                c.moveToFirst() && c.getInt(c.getColumnIndexOrThrow("result")) == 1
-            } ?: false
+                if (!c.moveToFirst()) return null
+                when (c.getString(c.getColumnIndexOrThrow("result"))) {
+                    "1" -> true
+                    "0" -> false
+                    else -> null
+                }
+            }
         } catch (e: Exception) {
             Log.w("PeelStickers", "Whitelist check failed for $packageName", e)
-            false
+            null
         }
     }
 }

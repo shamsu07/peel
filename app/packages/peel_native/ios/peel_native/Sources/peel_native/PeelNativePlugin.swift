@@ -76,19 +76,32 @@ public class PeelNativePlugin: NSObject, FlutterPlugin, PeelNativeApi {
 
   // MARK: Video
 
+  /// A duration from a file can be indefinite, non-finite, or larger than
+  /// Int64 milliseconds. A direct floating-point conversion traps in Swift.
+  static func milliseconds(_ duration: CMTime, rounding: FloatingPointRoundingRule) throws -> Int64 {
+    guard duration.isNumeric, duration.seconds.isFinite,
+      let ms = Int64(exactly: (duration.seconds * 1000).rounded(rounding)), ms > 0
+    else { throw PeelNativeError.message("Invalid media duration") }
+    return ms
+  }
+
   func videoInfo(path: String) async throws -> VideoInfo {
     let asset = AVURLAsset(url: URL(fileURLWithPath: path))
     let duration = try await asset.load(.duration)
+    let durationMs = try Self.milliseconds(duration, rounding: .towardZero)
     guard let track = try await asset.loadTracks(withMediaType: .video).first else {
       throw PeelNativeError.message("No video track")
     }
     let (natural, transform) = try await track.load(.naturalSize, .preferredTransform)
     let shown = natural.applying(transform)
+    guard let width = Int64(exactly: abs(shown.width).rounded()), width > 0,
+      let height = Int64(exactly: abs(shown.height).rounded()), height > 0
+    else { throw PeelNativeError.message("Invalid video size") }
     let hasAudio = !(try await asset.loadTracks(withMediaType: .audio)).isEmpty
     return VideoInfo(
-      durationMs: Int64(duration.seconds * 1000),
-      width: Int64(abs(shown.width).rounded()),
-      height: Int64(abs(shown.height).rounded()),
+      durationMs: durationMs,
+      width: width,
+      height: height,
       hasAudio: hasAudio)
   }
 
@@ -300,6 +313,9 @@ public class PeelNativePlugin: NSObject, FlutterPlugin, PeelNativeApi {
     let asset = AVURLAsset(url: URL(fileURLWithPath: videoPath))
     guard let source = try await asset.loadTracks(withMediaType: .audio).first else { return 0 }
     let range = try await source.load(.timeRange)
+    guard range.start.isNumeric, range.duration.isNumeric, range.duration.seconds.isFinite else {
+      throw PeelNativeError.message("Invalid audio track duration")
+    }
     let take = CMTimeMinimum(range.duration, CMTime(value: maxMs, timescale: 1000))
     guard take > .zero else { return 0 }
     let composition = AVMutableComposition()
@@ -320,8 +336,13 @@ public class PeelNativePlugin: NSObject, FlutterPlugin, PeelNativeApi {
       export.outputFileType = .m4a
       await export.export()
       if export.status == .completed {
-        let written = try await AVURLAsset(url: out).load(.duration)
-        return Int64((written.seconds * 1000).rounded())
+        do {
+          let written = try await AVURLAsset(url: out).load(.duration)
+          return try Self.milliseconds(written, rounding: .toNearestOrAwayFromZero)
+        } catch {
+          try? FileManager.default.removeItem(at: out)
+          throw error
+        }
       }
     }
     try? FileManager.default.removeItem(at: out)

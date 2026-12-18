@@ -4,6 +4,7 @@ import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
 import android.os.Build
+import android.os.SystemClock
 import java.nio.ByteOrder
 import kotlin.math.abs
 import kotlin.math.min
@@ -22,17 +23,23 @@ object StickerSoundEncoder {
     private const val RATE = 48000
     private const val MAX_MS = 9900L
     private const val TIMEOUT_US = 10_000L
+    // A codec can keep returning INFO_TRY_AGAIN_LATER forever. Share one
+    // budget across decoding and encoding, including the final EOS drain.
+    private const val JOB_TIMEOUT_MS = 15_000L
 
     fun encode(path: String, startMs: Long, durationMs: Long): OpusClip? {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return null
-        val samples = readMono(path, startMs.coerceAtLeast(0), min(durationMs, MAX_MS)) ?: return null
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q || durationMs <= 0) return null
+        if (startMs > Long.MAX_VALUE / 1000 - MAX_MS) return null
+        val deadline = SystemClock.elapsedRealtime() + JOB_TIMEOUT_MS
+        val samples = readMono(path, startMs.coerceAtLeast(0), min(durationMs, MAX_MS), deadline)
+            ?: return null
         if (samples.isEmpty()) return null
         normalize(samples)
-        return encodeOpus(samples)
+        return encodeOpus(samples, deadline)
     }
 
     /** The sound as mono 48 kHz floats; null when the file has no sound. */
-    private fun readMono(path: String, startMs: Long, durationMs: Long): FloatArray? {
+    private fun readMono(path: String, startMs: Long, durationMs: Long, deadline: Long): FloatArray? {
         val extractor = MediaExtractor()
         try {
             extractor.setDataSource(path)
@@ -45,10 +52,12 @@ object StickerSoundEncoder {
             val endUs = (startMs + durationMs) * 1000
             extractor.seekTo(startUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
 
-            val decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
-            val mono = ArrayList<Float>(((durationMs * RATE) / 1000).toInt() + RATE)
             var sourceRate = format.getInteger(MediaFormat.KEY_SAMPLE_RATE)
             var channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+            if (sourceRate <= 0 || channels <= 0) return null
+            val decoder = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME)!!)
+            var mono: FloatArray? = null
+            var written = 0
             try {
                 decoder.configure(format, null, null, 0)
                 decoder.start()
@@ -56,6 +65,7 @@ object StickerSoundEncoder {
                 var inputDone = false
                 var outputDone = false
                 while (!outputDone) {
+                    check(SystemClock.elapsedRealtime() < deadline) { "Audio decoding timed out" }
                     if (!inputDone) {
                         val i = decoder.dequeueInputBuffer(TIMEOUT_US)
                         if (i >= 0) {
@@ -74,10 +84,21 @@ object StickerSoundEncoder {
                     when {
                         o == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             val out = decoder.outputFormat
-                            sourceRate = out.getInteger(MediaFormat.KEY_SAMPLE_RATE)
+                            val newRate = out.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                             channels = out.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                            if (newRate <= 0 || channels <= 0) return null
+                            if (newRate != sourceRate) {
+                                if (written > 0) return null
+                                sourceRate = newRate
+                                mono = null
+                            }
                         }
                         o >= 0 -> {
+                            // Bound storage even for broken timestamps. Cap the
+                            // decoder's claimed rate before allocating up to 10 s.
+                            if (sourceRate > 384_000) return null
+                            val samples = mono ?: FloatArray(((durationMs * sourceRate + 999) / 1000).toInt())
+                                .also { mono = it }
                             val buffer = decoder.getOutputBuffer(o)!!
                             buffer.position(info.offset)
                             buffer.limit(info.offset + info.size)
@@ -85,20 +106,23 @@ object StickerSoundEncoder {
                             val frames = pcm.remaining() / channels
                             for (f in 0 until frames) {
                                 val t = info.presentationTimeUs + f * 1_000_000L / sourceRate
+                                if (t !in startUs until endUs) continue
                                 var sum = 0f
                                 for (c in 0 until channels) sum += pcm.get(f * channels + c) / 32768f
-                                if (t in startUs until endUs) mono.add(sum / channels)
+                                samples[written++] = sum / channels
+                                if (written == samples.size) break
                             }
                             decoder.releaseOutputBuffer(o, false)
-                            if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) outputDone = true
+                            outputDone = written == samples.size || info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0
                         }
                     }
                 }
             } finally {
-                decoder.stop()
+                // release() works even when configure() or start() failed.
                 decoder.release()
             }
-            return resample(mono.toFloatArray(), sourceRate, durationMs)
+            val samples = mono ?: return null
+            return resample(if (written == samples.size) samples else samples.copyOf(written), sourceRate, durationMs)
         } finally {
             extractor.release()
         }
@@ -133,7 +157,7 @@ object StickerSoundEncoder {
         for (i in samples.indices) samples[i] *= gain
     }
 
-    private fun encodeOpus(samples: FloatArray): OpusClip {
+    private fun encodeOpus(samples: FloatArray, deadline: Long): OpusClip {
         val format = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_OPUS, RATE, 1).apply {
             setInteger(MediaFormat.KEY_BIT_RATE, 32000)
             setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, 960 * 2 * 4)
@@ -149,6 +173,7 @@ object StickerSoundEncoder {
             var inputDone = false
             var outputDone = false
             while (!outputDone) {
+                check(SystemClock.elapsedRealtime() < deadline) { "Opus encoding timed out" }
                 if (!inputDone) {
                     val i = encoder.dequeueInputBuffer(TIMEOUT_US)
                     if (i >= 0) {
@@ -191,7 +216,6 @@ object StickerSoundEncoder {
                 }
             }
         } finally {
-            encoder.stop()
             encoder.release()
         }
         check(packets.isNotEmpty()) { "Opus encoding made nothing" }

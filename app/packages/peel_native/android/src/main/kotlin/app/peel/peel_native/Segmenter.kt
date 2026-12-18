@@ -13,6 +13,7 @@ import com.google.android.gms.tasks.Task
 import com.google.mlkit.common.MlKitException
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmentation
+import com.google.mlkit.vision.segmentation.subject.SubjectSegmenter
 import com.google.mlkit.vision.segmentation.subject.SubjectSegmenterOptions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -36,9 +37,19 @@ object Segmenter {
     fun prepare(context: Context) {
         try {
             val client = SubjectSegmentation.getClient(options)
-            val request = ModuleInstallRequest.newBuilder().addApi(client).build()
-            ModuleInstall.getClient(context).installModules(request)
-                .addOnFailureListener { Log.w(TAG, "Model download request failed", it) }
+            // This temporary client only describes the requested modules.
+            // Release it on success, failure, cancellation or setup error.
+            try {
+                val request = ModuleInstallRequest.newBuilder().addApi(client).build()
+                ModuleInstall.getClient(context).installModules(request)
+                    .addOnCompleteListener { task ->
+                        client.close()
+                        task.exception?.let { Log.w(TAG, "Model download request failed", it) }
+                    }
+            } catch (e: Exception) {
+                client.close()
+                throw e
+            }
         } catch (e: Exception) {
             Log.w(TAG, "Could not request model download", e)
         }
@@ -46,13 +57,14 @@ object Segmenter {
 
     suspend fun segment(imagePath: String, outPath: String, maxSide: Int): SegmentResult =
         withContext(Dispatchers.Default) {
-            val bitmap = BitmapLoader.load(imagePath, maxSide)
-                ?: return@withContext SegmentResult(status = "error", width = 0, height = 0)
-            val client = SubjectSegmentation.getClient(options)
-            // Every bitmap made here is freed in finally: photos are big.
+            var bitmap: Bitmap? = null
+            var client: SubjectSegmenter? = null
             var foreground: Bitmap? = null
             var cropped: Bitmap? = null
             try {
+                bitmap = BitmapLoader.load(imagePath, maxSide)
+                    ?: return@withContext SegmentResult(status = "error", width = 0, height = 0)
+                client = SubjectSegmentation.getClient(options)
                 val result = client.process(InputImage.fromBitmap(bitmap, 0)).await()
                 foreground = result.foregroundBitmap
                     ?: return@withContext SegmentResult(status = "noSubject", width = 0, height = 0)
@@ -66,7 +78,9 @@ object Segmenter {
                     foreground, bounds.left, bounds.top, bounds.width(), bounds.height(),
                 )
                 cropped = crop
-                FileOutputStream(File(outPath)).use { crop.compress(Bitmap.CompressFormat.PNG, 100, it) }
+                FileOutputStream(File(outPath)).use {
+                    check(crop.compress(Bitmap.CompressFormat.PNG, 100, it)) { "Could not save cut-out" }
+                }
                 SegmentResult(
                     status = "ok",
                     path = outPath,
@@ -84,10 +98,10 @@ object Segmenter {
                 Log.w(TAG, "Segmentation failed", e)
                 SegmentResult(status = "error", width = 0, height = 0)
             } finally {
-                client.close()
                 if (cropped !== foreground) cropped?.recycle()
-                foreground?.recycle()
-                bitmap.recycle()
+                if (foreground !== bitmap) foreground?.recycle()
+                bitmap?.recycle()
+                client?.close()
             }
         }
 
@@ -118,19 +132,10 @@ object Segmenter {
 /** Loads a photo upright (EXIF applied), with its longest side at most [maxSide]. */
 object BitmapLoader {
     fun load(path: String, maxSide: Int): Bitmap? {
+        if (maxSide <= 0) return null
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-        var sample = 1
-        while (max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
-        val decoded = BitmapFactory.decodeFile(
-            path,
-            BitmapFactory.Options().apply {
-                inSampleSize = sample
-                inPreferredConfig = Bitmap.Config.ARGB_8888
-            },
-        ) ?: return null
 
         val matrix = Matrix()
         when (ExifInterface(path).getAttributeInt(
@@ -142,15 +147,28 @@ object BitmapLoader {
             ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
             ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
         }
+        var sample = 1
+        while (max(bounds.outWidth, bounds.outHeight) / sample / 2 >= maxSide) sample *= 2
+        val decoded = BitmapFactory.decodeFile(
+            path,
+            BitmapFactory.Options().apply {
+                inSampleSize = sample
+                inPreferredConfig = Bitmap.Config.ARGB_8888
+            },
+        ) ?: return null
         val longest = max(decoded.width, decoded.height)
         if (longest > maxSide) {
             val s = maxSide.toFloat() / longest
             matrix.postScale(s, s)
         }
         if (matrix.isIdentity) return decoded
-        val out = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-        if (out !== decoded) decoded.recycle()
-        return out
+        var out: Bitmap? = null
+        try {
+            out = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            return out
+        } finally {
+            if (out !== decoded) decoded.recycle()
+        }
     }
 
     fun scaleTo(bitmap: Bitmap, maxSide: Int): Bitmap {

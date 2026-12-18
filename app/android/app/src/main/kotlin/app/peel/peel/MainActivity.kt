@@ -7,6 +7,7 @@ import android.provider.Settings
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
+import java.util.concurrent.Executors
 
 class MainActivity : FlutterActivity() {
 
@@ -21,15 +22,25 @@ class MainActivity : FlutterActivity() {
     }
 
     /** The Dart call waiting for WhatsApp's answer. One at a time. */
-    private var pendingAdd: MethodChannel.Result? = null
-    private var pendingIdentifier: String? = null
+    private class PendingAdd(val identifier: String, val result: MethodChannel.Result) {
+        val missing = mutableListOf<String>()
+    }
+
+    private var pendingAdd: PendingAdd? = null
+    private val queries = Executors.newSingleThreadExecutor()
+
+    override fun onDestroy() {
+        queries.shutdownNow()
+        pendingAdd = null
+        super.onDestroy()
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, CHANNEL)
             .setMethodCallHandler { call, result ->
                 when (call.method) {
-                    "status" -> result.success(status(call.argument<String>("identifier")))
+                    "status" -> queryStatus(call.argument<String>("identifier"), result, result::success)
                     "addPack" -> addPack(
                         call.argument<String>("identifier")!!,
                         call.argument<String>("name")!!,
@@ -99,6 +110,24 @@ class MainActivity : FlutterActivity() {
         return false
     }
 
+    /** A tray check calls another app's content provider and may block. */
+    private fun queryStatus(
+        identifier: String?,
+        result: MethodChannel.Result,
+        ready: (Map<String, Any?>) -> Unit,
+    ) {
+        queries.execute {
+            val response = runCatching { status(identifier) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                response.fold(ready) { failure ->
+                    if (pendingAdd?.result === result) pendingAdd = null
+                    result.error("status", failure.message, null)
+                }
+            }
+        }
+    }
+
     private fun status(identifier: String?): Map<String, Any?> = mapOf(
         "consumerInstalled" to WhatsAppApps.isInstalled(this, WhatsAppApps.CONSUMER),
         "businessInstalled" to WhatsAppApps.isInstalled(this, WhatsAppApps.BUSINESS),
@@ -124,37 +153,49 @@ class MainActivity : FlutterActivity() {
             result.error("busy", "Already waiting for WhatsApp", null)
             return
         }
-        val consumer = WhatsAppApps.isInstalled(this, WhatsAppApps.CONSUMER)
-        val business = WhatsAppApps.isInstalled(this, WhatsAppApps.BUSINESS)
+        val request = PendingAdd(identifier, result)
+        pendingAdd = request
+        queryStatus(identifier, result) { status ->
+            launchAdd(request, name, status)
+        }
+    }
+
+    private fun launchAdd(request: PendingAdd, name: String, status: Map<String, Any?>) {
+        val consumer = status["consumerInstalled"] == true
+        val business = status["businessInstalled"] == true
         if (!consumer && !business) {
-            result.success(mapOf("outcome" to "notInstalled"))
+            pendingAdd = null
+            request.result.success(mapOf("outcome" to "notInstalled"))
             return
         }
-        val consumerHas = consumer && WhatsAppApps.hasPack(this, WhatsAppApps.CONSUMER, identifier) == true
-        val businessHas = business && WhatsAppApps.hasPack(this, WhatsAppApps.BUSINESS, identifier) == true
+        val consumerHas = status["consumerHasPack"]
+        val businessHas = status["businessHasPack"]
+        if (consumerHas == false) request.missing.add(WhatsAppApps.CONSUMER)
+        if (businessHas == false) request.missing.add(WhatsAppApps.BUSINESS)
 
         val intent = Intent(ACTION_ENABLE_STICKER_PACK)
-            .putExtra(EXTRA_PACK_ID, identifier)
+            .putExtra(EXTRA_PACK_ID, request.identifier)
             .putExtra(EXTRA_PACK_AUTHORITY, StickerContentProvider.authorityFor(packageName))
             .putExtra(EXTRA_PACK_NAME, name)
 
         val launch = when {
-            consumer && business && !consumerHas && !businessHas ->
+            consumer && business && consumerHas != true && businessHas != true ->
                 Intent.createChooser(intent, "Add to WhatsApp")
-            consumer && !consumerHas -> intent.setPackage(WhatsAppApps.CONSUMER)
-            business && !businessHas -> intent.setPackage(WhatsAppApps.BUSINESS)
+            consumer && consumerHas != true -> intent.setPackage(WhatsAppApps.CONSUMER)
+            business && businessHas != true -> intent.setPackage(WhatsAppApps.BUSINESS)
             consumer -> intent.setPackage(WhatsAppApps.CONSUMER)
             else -> intent.setPackage(WhatsAppApps.BUSINESS)
         }
 
         try {
-            pendingAdd = result
-            pendingIdentifier = identifier
             @Suppress("DEPRECATION")
             startActivityForResult(launch, ADD_PACK_REQUEST)
         } catch (e: ActivityNotFoundException) {
             pendingAdd = null
-            result.success(mapOf("outcome" to "notInstalled"))
+            request.result.success(mapOf("outcome" to "notInstalled"))
+        } catch (e: SecurityException) {
+            pendingAdd = null
+            request.result.error("addPack", e.message, null)
         }
     }
 
@@ -163,21 +204,29 @@ class MainActivity : FlutterActivity() {
         @Suppress("DEPRECATION")
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode != ADD_PACK_REQUEST) return
-        val result = pendingAdd ?: return
-        val identifier = pendingIdentifier
+        val request = pendingAdd ?: return
+        val result = request.result
         pendingAdd = null
-        pendingIdentifier = null
-        // WhatsApp doesn't always answer RESULT_OK after adding a pack, so
-        // also read its own flags and, last, ask it whether the pack is there.
+        // Without an explicit answer only a confirmed false -> true change
+        // proves success. A pack already in WhatsApp says nothing about
+        // whether the user cancelled the dialog in WhatsApp Business.
         val error = data?.getStringExtra(EXTRA_VALIDATION_ERROR)
         val added = resultCode == RESULT_OK ||
             data?.getBooleanExtra("add_successful", false) == true ||
-            data?.getBooleanExtra("already_added", false) == true ||
-            (error == null && identifier != null && listOf(WhatsAppApps.CONSUMER, WhatsAppApps.BUSINESS)
-                .any { WhatsAppApps.hasPack(this, it, identifier) == true })
+            data?.getBooleanExtra("already_added", false) == true
         when {
             added -> result.success(mapOf("outcome" to "added"))
             error != null -> result.success(mapOf("outcome" to "rejected", "message" to error))
+            request.missing.isNotEmpty() -> queries.execute {
+                val confirmed = request.missing.any {
+                    WhatsAppApps.hasPack(this, it, request.identifier) == true
+                }
+                runOnUiThread {
+                    if (!isDestroyed) {
+                        result.success(mapOf("outcome" to if (confirmed) "added" else "cancelled"))
+                    }
+                }
+            }
             else -> result.success(mapOf("outcome" to "cancelled"))
         }
     }

@@ -10,6 +10,7 @@ enum StickerSoundEncoder {
   static let maxMs: Int64 = 9900
 
   static func encode(path: String, startMs: Int64, durationMs: Int64) async throws -> OpusClip? {
+    guard durationMs > 0 else { return nil }
     guard var samples = try await readMono(path: path, startMs: startMs, durationMs: min(durationMs, maxMs)),
       !samples.isEmpty
     else { return nil }
@@ -41,21 +42,27 @@ enum StickerSoundEncoder {
     guard reader.startReading() else {
       throw reader.error ?? PeelNativeError.message("Can't read the sound")
     }
+    defer { reader.cancelReading() }
+    let limit = Int(durationMs) * Int(sampleRate) / 1000
+    let stride = MemoryLayout<Float>.stride
     var samples: [Float] = []
-    while let buffer = output.copyNextSampleBuffer() {
+    while samples.count < limit, let buffer = output.copyNextSampleBuffer() {
       guard let block = CMSampleBufferGetDataBuffer(buffer) else { continue }
       let length = CMBlockBufferGetDataLength(block)
-      var chunk = [Float](repeating: 0, count: length / MemoryLayout<Float>.size)
-      let status = chunk.withUnsafeMutableBytes {
-        CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: $0.baseAddress!)
+      guard length > 0 else { continue }
+      guard length.isMultiple(of: stride) else { throw PeelNativeError.message("Incomplete PCM sample") }
+      var chunk = [Float](repeating: 0, count: min(length / stride, limit - samples.count))
+      try chunk.withUnsafeMutableBytes { bytes in
+        guard let destination = bytes.baseAddress,
+          CMBlockBufferCopyDataBytes(
+            block, atOffset: 0, dataLength: bytes.count, destination: destination) == noErr
+        else { throw PeelNativeError.message("Can't read the sound") }
       }
-      if status == noErr { samples.append(contentsOf: chunk) }
+      samples.append(contentsOf: chunk)
     }
     if reader.status == .failed {
       throw reader.error ?? PeelNativeError.message("Can't read the sound")
     }
-    let limit = Int(durationMs) * Int(sampleRate) / 1000
-    if samples.count > limit { samples.removeLast(samples.count - limit) }
     return samples
   }
 
@@ -77,8 +84,11 @@ enum StickerSoundEncoder {
       let input = AVAudioPCMBuffer(pcmFormat: pcmFormat, frameCapacity: AVAudioFrameCount(samples.count))
     else { throw PeelNativeError.message("Can't set up the sound") }
     input.frameLength = AVAudioFrameCount(samples.count)
-    samples.withUnsafeBufferPointer {
-      input.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count)
+    try samples.withUnsafeBufferPointer {
+      guard let source = $0.baseAddress, let channels = input.floatChannelData else {
+        throw PeelNativeError.message("No audio samples")
+      }
+      channels[0].update(from: source, count: samples.count)
     }
 
     var description = AudioStreamBasicDescription(
