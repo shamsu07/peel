@@ -113,17 +113,24 @@ void main() {
   testWidgets('with stickers, home becomes My stickers', (tester) async {
     await pumpApp(
       tester,
-      stickers: [_record('a'), _record('b', sent: true, sound: true)],
+      stickers: [
+        _record('a'),
+        _record('new'),
+        _record('b', sent: true, sound: true),
+      ],
     );
 
-    expect(find.text('Your peels.'), findsOneWidget);
+    expect(find.text('Stickers'), findsOneWidget);
     expect(find.text('Add to WhatsApp'), findsOneWidget);
 
     // Sending opens the waiting stickers, all ticked, ready for one pack.
     await tester.tap(find.text('Add to WhatsApp'));
     await tester.pumpAndSettle();
-    expect(find.text('1 sticker waiting'), findsOneWidget);
-    expect(find.text('Add 1 to a pack'), findsOneWidget);
+    expect(
+      find.text('Choose which stickers to add to WhatsApp.'),
+      findsOneWidget,
+    );
+    expect(find.text('Add 2 to a pack'), findsOneWidget);
     expect(find.text('New sticker'), findsOneWidget);
     expect(find.byIcon(Icons.volume_up_rounded), findsOneWidget);
   });

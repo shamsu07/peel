@@ -57,7 +57,6 @@ class EditorScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
     return PopScope(
       canPop: !dirty && !busy,
       onPopInvokedWithResult: (popped, _) {
@@ -69,11 +68,11 @@ class EditorScaffold extends StatelessWidget {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 560),
               child: Padding(
-                padding: EdgeInsets.fromLTRB(
+                padding: const EdgeInsets.fromLTRB(
                   PeelSpace.gutter,
                   8,
                   PeelSpace.gutter,
-                  keyboard ? 8 : 16,
+                  16,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,

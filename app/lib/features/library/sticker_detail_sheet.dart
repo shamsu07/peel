@@ -160,7 +160,7 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
                             ? (Platform.isIOS
                                   ? 'Sent to WhatsApp'
                                   : 'In WhatsApp')
-                            : 'Not added yet',
+                            : 'Not added to WhatsApp',
                         style: PeelType.caption(color: PeelColors.ink)
                             .copyWith(fontWeight: FontWeight.w700),
                       ),

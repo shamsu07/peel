@@ -1,6 +1,10 @@
+import 'dart:typed_data';
+import 'dart:ui' as ui;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:peel/app_state.dart';
 import 'package:peel/core/design/theme.dart';
 import 'package:peel/core/design/tokens.dart';
 import 'package:peel/core/design/typography.dart';
@@ -8,7 +12,20 @@ import 'package:peel/core/widgets/common.dart';
 import 'package:peel/create/drafts.dart';
 import 'package:peel/features/photo/photo_editor_screen.dart';
 import 'package:peel/features/text/text_editor_screen.dart';
+import 'package:peel/features/video/video_frame_preview.dart';
 import 'package:peel/sticker_engine/composer.dart';
+import 'package:peel_native/peel_native.dart';
+
+class _VideoFrames extends Fake implements PeelNativeApi {
+  late Uint8List frame;
+
+  @override
+  Future<Uint8List> videoThumbnail(
+    String path,
+    int timeMs,
+    int maxSide,
+  ) async => frame;
+}
 
 void main() {
   setUpAll(() => PeelType.useBrandFonts = false);
@@ -25,8 +42,10 @@ void main() {
     addTearDown(tester.view.reset);
     PeelColors.dark = compact;
     addTearDown(() => PeelColors.dark = false);
+    final frames = _VideoFrames();
     await tester.pumpWidget(
       ProviderScope(
+        overrides: [nativeProvider.overrideWith((_) => frames)],
         child: MaterialApp(
           theme: buildPeelTheme(),
           builder: (context, child) => MediaQuery(
@@ -45,6 +64,29 @@ void main() {
     final original = (await tester.runAsync(
       () => createTestImage(width: 512, height: 512),
     ))!;
+    if (screen is TextEditorScreen && screen.forVideo) {
+      final data = await tester.runAsync(
+        () => original.toByteData(format: ui.ImageByteFormat.png),
+      );
+      frames.frame = data!.buffer.asUint8List();
+      final info = VideoInfo(
+        durationMs: 4000,
+        width: 512,
+        height: 512,
+        hasAudio: false,
+      );
+      container
+          .read(videoDraftProvider.notifier)
+          .start(
+            VideoDraft(
+              path: 'test.mp4',
+              info: info,
+              startMs: 0,
+              lengthMs: info.durationMs,
+              crop: centeredCrop(info),
+            ),
+          );
+    }
     container
         .read(photoDraftProvider.notifier)
         .start(
@@ -64,6 +106,71 @@ void main() {
     }
     await tester.pumpAndSettle();
     return container;
+  }
+
+  for (final video in [false, true]) {
+    testWidgets(
+      '${video ? 'video' : 'photo'} caption tools return without a preview jump',
+      (tester) async {
+        await openEditor(tester, TextEditorScreen(forVideo: video));
+        if (video) expect(find.byType(VideoFramePreview), findsOneWidget);
+        // The home indicator consumes the first 34 points of the keyboard.
+        tester.view.viewPadding = const FakeViewPadding(top: 59, bottom: 34);
+        Future<void> keyboard(double inset) async {
+          tester.view.viewInsets = FakeViewPadding(bottom: inset);
+          tester.view.padding = FakeViewPadding(
+            top: 59,
+            bottom: inset < 34 ? 34 - inset : 0,
+          );
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+
+        await keyboard(0);
+        final preview = find.byType(Checkerboard);
+        final field = find.byType(TextField);
+        final resting = tester.getRect(preview);
+        final done = tester.getCenter(find.text('Done'));
+        await tester.enterText(field, 'brb');
+        const insets = [
+          0.0,
+          1.0,
+          18.0,
+          34.0,
+          80.0,
+          150.0,
+          240.0,
+          300.0,
+          322.0,
+          336.0,
+        ];
+        var previous = resting.height;
+        for (final inset in insets) {
+          await keyboard(inset);
+          final height = tester.getSize(preview).height;
+          expect(height, lessThanOrEqualTo(previous));
+          previous = height;
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('Aa'), findsNothing);
+        await tester.tap(find.byTooltip('Hide keyboard'));
+        for (final inset in insets.reversed) {
+          await keyboard(inset);
+          final rect = tester.getRect(preview);
+          expect(rect.height, inInclusiveRange(previous, resting.height));
+          expect(rect.top, closeTo(resting.top, 0.1));
+          expect(field.hitTestable(), findsOneWidget);
+          if (inset <= 150) {
+            expect(find.text('Aa').hitTestable(), findsNWidgets(4));
+          }
+          if (inset <= 34) expect(tester.getCenter(find.text('Done')), done);
+          previous = rect.height;
+        }
+        await tester.pumpAndSettle();
+        expect(tester.getRect(preview), resting);
+        expect(tester.widget<TextField>(field).controller!.text, 'brb');
+        expect(find.byTooltip('Hide keyboard'), findsNothing);
+      },
+    );
   }
 
   testWidgets('large text and keyboard keep navigation and Done in reach', (

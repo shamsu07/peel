@@ -26,13 +26,16 @@ import '../export/sticker_image.dart';
 /// pack" is one tap. Untick some to make a pack of just those; the sheet
 /// then comes back with the rest for the next pack, until none are left
 /// or the user closes it.
-Future<void> sendWaitingStickers(BuildContext context, WidgetRef ref) async {
+Future<void> sendWaitingStickers(
+  BuildContext context,
+  WidgetRef ref, {
+  required Set<String> ids,
+}) async {
   List<StickerRecord>? previous;
   while (context.mounted) {
     final waiting = (ref.read(libraryProvider).value ?? const [])
-        .where((r) => !r.sentToWhatsApp)
-        .toList()
-        .reversed // Oldest first.
+        // Match the visible library order, including after sending a batch.
+        .where((r) => ids.contains(r.id) && !r.sentToWhatsApp)
         .toList();
     if (waiting.isEmpty || !context.mounted) return;
     if (previous == null) {
@@ -138,7 +141,6 @@ class _WaitingSheetState extends State<_WaitingSheet> {
     final n = picked.length;
     final allTicked = n == shown.length || n == _limit;
     final longList = shown.length > _limit;
-    final count = widget.waiting.length;
 
     return ConstrainedBox(
       constraints: BoxConstraints(
@@ -147,8 +149,8 @@ class _WaitingSheetState extends State<_WaitingSheet> {
       child: PeelSheet(
         title: 'Pick stickers.',
         subtitle: _bothKinds
-            ? 'Photos and videos go in separate packs.'
-            : '$count sticker${count == 1 ? '' : 's'} waiting',
+            ? 'Add photos and videos to WhatsApp in separate packs.'
+            : 'Choose which stickers to add to WhatsApp.',
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

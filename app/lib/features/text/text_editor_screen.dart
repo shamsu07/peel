@@ -101,8 +101,13 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
   Widget build(BuildContext context) {
     final photo = widget.forVideo ? null : ref.watch(photoDraftProvider);
     final video = widget.forVideo ? ref.watch(videoDraftProvider) : null;
-    // Read the original insets before Scaffold consumes them to resize.
-    final keyboard = MediaQuery.viewInsetsOf(context).bottom > 0;
+    // The keyboard covers the bottom safe area before it takes any space
+    // away from the editor. Read both before Scaffold consumes the insets.
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    final covered = math.max(
+      0.0,
+      inset - MediaQuery.viewPaddingOf(context).bottom,
+    );
     final length = _caption.text.characters.length;
     final old = _initial;
     final changed = old == null
@@ -127,11 +132,23 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
       discardTitle: 'Discard text changes?',
       dirty: changed,
       body: (context, box) {
-        final space = keyboard ? box.maxHeight - 112 : box.maxHeight - 378;
-        final height = math.min(
+        // Cap the preview at its keyboard-free size throughout the gesture.
+        // As the keyboard retreats the scroll viewport reveals the tools
+        // instead of first stretching the sticker into their space.
+        const inputSpace = 112.0;
+        const toolsSpace = 266.0;
+        final restingHeight = math.min(
           box.maxWidth,
-          space.clamp(keyboard ? 108.0 : 174.0, 350.0),
+          (box.maxHeight + covered - inputSpace - toolsSpace).clamp(
+            174.0,
+            350.0,
+          ),
         );
+        final height = math.min(
+          restingHeight,
+          math.max(108.0, box.maxHeight - inputSpace),
+        );
+        final showTools = inset == 0 || box.maxHeight > height + inputSpace;
         final side = height - 20;
         final large =
             MediaQuery.textScalerOf(context).scale(13) > box.maxWidth / 18;
@@ -154,29 +171,36 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
                                     .clamp(0.12, 0.9),
                               ),
                             ),
-                      child: ClipRect(
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (photo != null)
-                              RepaintBoundary(
-                                child: CustomPaint(
-                                  painter: _PhotoPainter(photo.composition),
-                                ),
-                              )
-                            else if (_videoFrame != null && video != null)
-                              ClipRSuperellipse(
-                                borderRadius: BorderRadius.circular(
-                                  side * 0.11,
-                                ),
-                                child: VideoFramePreview(
-                                  frame: _videoFrame,
-                                  draft: video,
-                                  showCaption: false,
-                                ),
-                              ),
-                            CustomPaint(painter: CaptionPainter(_caption)),
-                          ],
+                      // A stable canvas keeps the cached caption valid
+                      // while the keyboard changes the preview scale.
+                      child: FittedBox(
+                        child: SizedBox.square(
+                          dimension: restingHeight - 20,
+                          child: ClipRect(
+                            child: Stack(
+                              fit: StackFit.expand,
+                              children: [
+                                if (photo != null)
+                                  RepaintBoundary(
+                                    child: CustomPaint(
+                                      painter: _PhotoPainter(photo.composition),
+                                    ),
+                                  )
+                                else if (_videoFrame != null && video != null)
+                                  ClipRSuperellipse(
+                                    borderRadius: BorderRadius.circular(
+                                      (restingHeight - 20) * 0.11,
+                                    ),
+                                    child: VideoFramePreview(
+                                      frame: _videoFrame,
+                                      draft: video,
+                                      showCaption: false,
+                                    ),
+                                  ),
+                                CustomPaint(painter: CaptionPainter(_caption)),
+                              ],
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -187,8 +211,8 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
             const SizedBox(height: 8),
             Text(
               _caption.isEmpty
-                  ? 'Type below to preview your text'
-                  : 'Drag text up or down to move it',
+                  ? 'Type to preview your text'
+                  : 'Drag text up or down',
               style: PeelType.caption(),
               textAlign: TextAlign.center,
             ),
@@ -206,7 +230,7 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
                 filled: true,
                 fillColor: PeelColors.surface,
                 counterText: '',
-                suffixIcon: keyboard
+                suffixIcon: inset > 0
                     ? IconButton(
                         tooltip: 'Hide keyboard',
                         color: PeelColors.ink,
@@ -231,7 +255,7 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
               ),
               onChanged: (v) => _set(_caption.copyWith(text: v)),
             ),
-            if (!keyboard) ...[
+            if (showTools) ...[
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,

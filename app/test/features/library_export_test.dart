@@ -10,6 +10,7 @@ import 'package:peel/core/design/typography.dart';
 import 'package:peel/features/export/no_whatsapp_screen.dart';
 import 'package:peel/features/export/ready_screen.dart';
 import 'package:peel/features/export/sent_screen.dart';
+import 'package:peel/features/export/sticker_image.dart';
 import 'package:peel/features/home/home_screen.dart';
 import 'package:peel/features/library/library_screen.dart';
 import 'package:peel/library/library_store.dart';
@@ -31,8 +32,11 @@ const _pack = PackEntry(
 );
 
 class _Packs extends Fake implements PackStore {
+  _Packs(this.packs);
+  final List<PackEntry> packs;
+
   @override
-  Future<PackManifest> load() async => const PackManifest(packs: [_pack]);
+  Future<PackManifest> load() async => PackManifest(packs: packs);
 }
 
 class _Bridge extends Fake implements WhatsAppBridge {
@@ -66,6 +70,7 @@ Future<void> _pump(
   Widget screen,
   List<StickerRecord> stickers, {
   double scale = 2,
+  List<PackEntry> packs = const [_pack],
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = const Size(320, 568);
@@ -78,7 +83,7 @@ Future<void> _pump(
         libraryStoreProvider.overrideWith(
           (_) => Completer<LibraryStore>().future,
         ),
-        packStoreProvider.overrideWith((_) async => _Packs()),
+        packStoreProvider.overrideWith((_) async => _Packs(packs)),
         bridgeProvider.overrideWith((_) => _Bridge()),
       ],
       child: MaterialApp(
@@ -139,7 +144,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byType(StickerTile));
       await tester.pumpAndSettle();
-      expect(find.text('Not added yet'), findsOneWidget);
+      expect(find.text('Not added to WhatsApp'), findsOneWidget);
       await tester.flingFrom(
         tester.getTopLeft(find.byType(BottomSheet)) +
             Offset(160, scale == 1 ? 24 : 125),
@@ -162,19 +167,184 @@ void main() {
         scale: scale,
       );
       expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Packs'));
+      await tester.pumpAndSettle();
+      expect(find.text('Add to WhatsApp'), findsNothing);
       await tester.ensureVisible(find.text('1 sticker'));
       await tester.pumpAndSettle();
       expect(find.text('1 sticker'), findsOneWidget);
+      await tester.tap(find.text(_pack.name));
+      await tester.pumpAndSettle();
+      expect(find.byType(StickerTile), findsOneWidget);
+      expect(
+        tester.widget<StickerTile>(find.byType(StickerTile)).record.id,
+        '0',
+      );
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Stickers'));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.byType(StickerTile).last);
       await tester.pumpAndSettle();
       await tester.tap(find.byType(StickerTile).last);
       await tester.pumpAndSettle();
-      expect(find.text('Not added yet'), findsOneWidget);
+      expect(find.text('Not added to WhatsApp'), findsOneWidget);
       await tester.ensureVisible(find.text('Delete sticker'));
       await tester.pumpAndSettle();
       expect(find.text('Delete sticker').hitTestable(), findsOneWidget);
     });
   }
+
+  testWidgets('each folder shows its own first row in pack order', (
+    tester,
+  ) async {
+    StickerEntry entry(String file, {bool bonus = false}) =>
+        StickerEntry(imageFile: file, emojis: const [], bonus: bonus);
+    final first = _pack.copyWith(
+      name: 'Cats',
+      stickers: [entry('a'), entry('b'), entry('c'), entry('d')],
+    );
+    final second = PackEntry(
+      identifier: 'other',
+      name: 'Dogs',
+      publisher: 'Peel',
+      kind: StickerKind.still,
+      trayImageFile: 'tray.png',
+      imageDataVersion: 1,
+      stickers: [entry('a'), entry('extra', bonus: true), entry('b')],
+      inWhatsApp: true,
+    );
+    StickerRecord member(int i, PackEntry pack, String file) => _sticker(
+      i,
+      sent: true,
+    ).copyWith(packIdentifier: pack.identifier, packFile: file);
+    await _pump(
+      tester,
+      const HomeScreen(),
+      [
+        _sticker(0),
+        member(1, first, 'd'),
+        member(2, second, 'b'),
+        member(3, first, 'c'),
+        member(4, second, 'a'),
+        member(5, first, 'b'),
+        member(6, first, 'a'),
+        member(7, second, 'extra'),
+      ],
+      scale: 1,
+      packs: [first, second],
+    );
+    await tester.tap(find.text('Packs'));
+    await tester.pumpAndSettle();
+
+    Iterable<String> cover(PackEntry pack) => tester
+        .widgetList<StickerImage>(
+          find.descendant(
+            of: find.byKey(ValueKey(pack.identifier)),
+            matching: find.byType(StickerImage),
+          ),
+        )
+        .map((image) => image.record.id);
+    expect(cover(first), ['6', '5', '3']);
+    expect(cover(second), ['4', '2']);
+    expect(find.text('4 stickers'), findsOneWidget);
+    expect(find.text('2 stickers'), findsOneWidget);
+    await tester.tap(find.text(first.name));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widgetList<StickerTile>(find.byType(StickerTile))
+          .map((tile) => tile.record.id),
+      ['6', '5', '3', '1'],
+    );
+    await tester.tap(find.byTooltip('Close'));
+    await tester.pumpAndSettle();
+
+    // Removing a sticker promotes the next one in that pack only.
+    ProviderScope.containerOf(
+      tester.element(find.byType(HomeScreen)),
+      listen: false,
+    ).read(libraryProvider.notifier).hide('6');
+    await tester.pumpAndSettle();
+    expect(cover(first), ['5', '3', '1']);
+    expect(cover(second), ['4', '2']);
+  });
+
+  testWidgets(
+    'Add to WhatsApp uses only visible unsent stickers, newest first',
+    (tester) async {
+      StickerRecord sound(int i, {bool sent = false}) =>
+          _sticker(i, sent: sent).copyWith(
+            sound: const StickerSound(
+              origin: SoundOrigin.recording,
+              startMs: 0,
+              durationMs: 1000,
+            ),
+          );
+      final records = [
+        sound(1),
+        _sticker(2),
+        sound(3, sent: true),
+        sound(4),
+        _sticker(5),
+      ];
+      await _pump(tester, const HomeScreen(), records, scale: 1);
+      await tester.tap(find.byTooltip('Filter stickers'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('With sound'));
+      await tester.tap(find.text('With sound'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widgetList<StickerTile>(find.byType(StickerTile))
+            .map((t) => t.record.id),
+        ['1', '3', '4'],
+      );
+      expect(find.text('With sound · 3'), findsOneWidget);
+      await tester.tap(find.text('Add to WhatsApp'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Choose which stickers to add to WhatsApp.'),
+        findsOneWidget,
+      );
+      final picks = find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.byType(StickerImage),
+      );
+      expect(tester.widgetList<StickerImage>(picks).map((t) => t.record.id), [
+        '1',
+        '4',
+      ]);
+      await tester.tap(find.byTooltip('Close'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Clear filter'));
+      await tester.pumpAndSettle();
+      expect(find.byType(StickerTile), findsNWidgets(5));
+    },
+  );
+
+  testWidgets('switching tabs keeps scroll position and the action reachable', (
+    tester,
+  ) async {
+    final records = [for (int i = 0; i < 45; i++) _sticker(i, sent: i == 0)];
+    await _pump(tester, const HomeScreen(), records, scale: 1);
+    final grid = find.byType(CustomScrollView);
+    await tester.drag(grid, const Offset(0, -270));
+    await tester.pumpAndSettle();
+    double offset() => tester.widget<CustomScrollView>(grid).controller!.offset;
+    final before = offset();
+    expect(before, greaterThan(100));
+    expect(find.text('Add to WhatsApp').hitTestable(), findsOneWidget);
+    await tester.tap(find.text('Packs'));
+    await tester.pumpAndSettle();
+    expect(offset(), 0);
+    await tester.tap(find.text('Stickers'));
+    await tester.pumpAndSettle();
+    expect(offset(), closeTo(before, 1));
+    await tester.tap(find.text('Stickers'));
+    await tester.pumpAndSettle();
+    expect(offset(), 0);
+  });
 
   testWidgets('a large batch starts at the pack limit and can be cleared', (
     tester,
