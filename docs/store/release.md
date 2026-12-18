@@ -84,7 +84,7 @@ an update, with their stickers kept, because every release is:
 Push a tag like `v1.0.1` (it must match `pubspec.yaml`) and the Release
 workflow publishes the APK. That APK is built with
 `--dart-define=PEEL_UPDATES=website`, so it checks
-`https://www.peelsticker.fun/version.json` once a day and shows an
+`https://www.peelsticker.fun/version.json` on launch and resume, caching a successful check for an hour, and shows an
 **Update** pill on the home screen when there's a newer version. The Play
 and App Store builds leave the check out.
 

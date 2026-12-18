@@ -10,6 +10,7 @@ import 'core/design/theme.dart';
 import 'core/design/tokens.dart';
 import 'core/error_log.dart';
 import 'core/temp_cleanup.dart';
+import 'core/updates.dart';
 import 'core/routing/router.dart';
 import 'sticker_engine/sticker_check.dart';
 
@@ -64,6 +65,10 @@ class _PeelAppState extends ConsumerState<PeelApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused) _trimMemory();
+    // A provider can outlive the one-hour disk cache across many visits.
+    if (state == AppLifecycleState.resumed && checksForUpdates) {
+      ref.invalidate(updateProvider);
+    }
   }
 
   @override
