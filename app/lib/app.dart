@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -40,13 +42,43 @@ class _PeelAppState extends ConsumerState<PeelApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     if (widget.warmUp) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _warmUp());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        _refreshPacks();
+        _warmUp();
+      });
+    }
+  }
+
+  bool _refreshing = false;
+  bool _refreshAgain = false;
+
+  Future<void> _refreshPacks() async {
+    if (!Platform.isAndroid || !widget.warmUp) return;
+    if (_refreshing) {
+      _refreshAgain = true;
+      return;
+    }
+    _refreshing = true;
+    try {
+      do {
+        _refreshAgain = false;
+        final exporter = await ref.read(exporterProvider.future);
+        if (await exporter.refreshPresence() && mounted) {
+          await ref.read(libraryProvider.notifier).reload();
+        }
+      } while (_refreshAgain && mounted);
+    } catch (e, stack) {
+      await ErrorLog.record('pack status', e.runtimeType, stack);
+    } finally {
+      _refreshing = false;
     }
   }
 
   Future<void> _warmUp() async {
     // Let the first screens settle before doing background work.
     await Future<void>.delayed(const Duration(seconds: 2));
+    if (!mounted) return;
     sweepTempFiles().ignore();
     try {
       await useSpeakerForPlayback();
@@ -64,6 +96,7 @@ class _PeelAppState extends ConsumerState<PeelApp> with WidgetsBindingObserver {
   /// short of memory, so the system is less likely to close it.
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshPacks();
     if (state == AppLifecycleState.paused) _trimMemory();
     // A provider can outlive the one-hour disk cache across many visits.
     if (state == AppLifecycleState.resumed && checksForUpdates) {

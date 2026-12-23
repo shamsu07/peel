@@ -40,6 +40,18 @@ class WhatsAppStatus {
 
   bool get anyInstalled => consumerInstalled || businessInstalled;
 
+  /// Either app can own the pack. Never turn an unavailable provider
+  /// into a negative answer.
+  bool? get hasPack {
+    final answers = [
+      if (consumerInstalled) consumerHasPack,
+      if (businessInstalled) businessHasPack,
+    ];
+    if (answers.contains(true)) return true;
+    if (answers.isEmpty || answers.contains(null)) return null;
+    return false;
+  }
+
   /// The installed WhatsApp version that is too old to play sticker sounds,
   /// or null when it's new enough or the version can't be read.
   String? tooOldForSound({

@@ -2,7 +2,8 @@ import 'dart:io';
 
 import '../library/library_store.dart';
 import '../library/sticker_record.dart';
-import '../sticker_engine/render.dart';
+import '../core/storage.dart';
+import '../sticker_engine/whatsapp_rules.dart';
 import '../sticker_engine/sticker_check.dart';
 import 'pack_models.dart';
 import 'pack_store.dart';
@@ -77,28 +78,63 @@ class WhatsAppExporter {
   }) async {
     if (records.isEmpty) return const SendResult(SendOutcome.nothingToSend);
     final kind = records.first.kind;
-    assert(records.every((r) => r.kind == kind), 'one kind per pack');
-    try {
-      final id = packIdentifier ?? await _newPackFor(records, newPackName);
-      for (var r in records) {
-        r = await prepareSound?.call(r) ?? r;
-        final tray = await trayPngFromImageFile(
-          library.file(r.previewFile).path,
-        );
-        await library.assignToPack(r, id, tray);
-      }
-      final pack = (await packs.load()).packs.firstWhere(
-        (p) => p.identifier == id,
+    if (records.length > WhatsAppStickerRules.maxStickersPerPack ||
+        records.any((r) => r.kind != kind)) {
+      return const SendResult(
+        SendOutcome.failed,
+        message: 'Choose up to 30 stickers of one kind.',
       );
-      final result = _map(await bridge.addPack(packs, pack), pack.name);
-      if (result.ok) {
-        await packs.markInWhatsApp(id);
-        await library.markSent(records.map((r) => r.id));
+    }
+    try {
+      for (final r in records) {
+        await prepareSound?.call(r);
       }
-      return result;
+      return await StoreLock.run(() async {
+        final id = packIdentifier ?? await _newPackFor(records, newPackName);
+        late SendResult result;
+        await library.assignMany(
+          records,
+          id,
+          handoff: (pack) async {
+            result = await _sendPack(pack);
+            return result.ok;
+          },
+        );
+        return result;
+      });
     } catch (e) {
       return SendResult(SendOutcome.failed, message: '$e');
     }
+  }
+
+  Future<SendResult> _sendPack(PackEntry pack) async {
+    // A lost Android activity result must not keep the store locked forever.
+    final result = await bridge
+        .addPack(packs, pack)
+        .timeout(const Duration(minutes: 2));
+    return _map(result, pack.name);
+  }
+
+  /// Refresh only confirmed answers. Failure in one provider must not
+  /// disconnect a pack that may still be in the other WhatsApp app.
+  Future<bool> refreshPresence() async {
+    if (_isIOS) return false;
+    final manifest = await packs.load();
+    final answers = <String, bool>{};
+    for (final pack in manifest.packs) {
+      if (pack.userStickers.isEmpty) continue;
+      try {
+        final status = await bridge
+            .status(identifier: pack.identifier)
+            .timeout(const Duration(seconds: 4));
+        final present = status.hasPack;
+        if (present != null) answers[pack.identifier] = present;
+      } on Exception {
+        // An unavailable WhatsApp provider is not evidence of removal.
+      }
+    }
+    if (answers.isEmpty) return false;
+    return library.setPresence(answers, queried: manifest);
   }
 
   /// A new pack for [records], or the unsent one they were put in by an
@@ -110,7 +146,7 @@ class WhatsAppExporter {
           .where((p) => p.identifier == earlier)
           .firstOrNull;
       if (pack != null &&
-          !pack.inWhatsApp &&
+          !pack.everSent &&
           pack.userStickers.length == records.length) {
         final wanted = name?.trim() ?? '';
         if (wanted.isNotEmpty && wanted != pack.name) {
@@ -143,10 +179,26 @@ class WhatsAppExporter {
 
   /// Sends the pack [record] is in again, e.g. to WhatsApp Business too.
   Future<SendResult> resend(StickerRecord record) async {
-    final pack = await packOf(record);
-    if (pack == null) return send([record]);
     try {
-      return _map(await bridge.addPack(packs, pack), pack.name);
+      return await StoreLock.run(() async {
+        final all = await library.load();
+        final current = all.firstWhere((r) => r.id == record.id);
+        if (current.packIdentifier != record.packIdentifier ||
+            current.webpFile != record.webpFile) {
+          throw StateError('Sticker changed');
+        }
+        final pack = await packOf(current);
+        if (pack == null) {
+          if (current.packIdentifier != null) {
+            throw StateError('Pack was removed');
+          }
+          return send([current]);
+        }
+        LibraryStore.checkMembership(pack, all);
+        final result = await _sendPack(pack);
+        if (result.ok) await library.setPresence({pack.identifier: true});
+        return result;
+      });
     } catch (e) {
       return SendResult(SendOutcome.failed, message: '$e');
     }

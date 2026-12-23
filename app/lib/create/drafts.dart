@@ -17,10 +17,14 @@ class PhotoDraft {
     required this.composition,
     this.segmentStatus = 'ok',
     this.sound,
+    this.editing,
+    this.recovered = false,
   });
 
   final String sourcePath;
   final PhotoComposition composition;
+  final StickerRecord? editing;
+  final bool recovered;
 
   /// From the native cut-out: ok, noSubject, modelDownloading, error.
   final String segmentStatus;
@@ -29,6 +33,7 @@ class PhotoDraft {
   bool get hasCutout => composition.cutout != null;
 
   PhotoDraft copyWith({
+    bool? recovered,
     PhotoComposition? composition,
     StickerSound? sound,
     bool clearSound = false,
@@ -37,6 +42,8 @@ class PhotoDraft {
     composition: composition ?? this.composition,
     segmentStatus: segmentStatus,
     sound: clearSound ? null : (sound ?? this.sound),
+    editing: editing,
+    recovered: recovered ?? this.recovered,
   );
 }
 
@@ -97,6 +104,8 @@ class VideoDraft {
     this.newSound,
     this.fitToSound = true,
     this.caption,
+    this.editing,
+    this.recovered = false,
   });
 
   /// Shortest and longest clip a moving sticker can be.
@@ -105,6 +114,8 @@ class VideoDraft {
       WhatsAppStickerRules.maxAnimationDuration.inMilliseconds;
 
   final String path;
+  final StickerRecord? editing;
+  final bool recovered;
   final VideoInfo info;
   final int startMs;
   final int lengthMs;
@@ -124,10 +135,12 @@ class VideoDraft {
   /// the animation while the sound plays.
   int get soundMs {
     final s = newSound;
-    if (soundMode != VideoSoundMode.replace || s == null || !fitToSound) {
+    if (soundMode != VideoSoundMode.replace || s == null) {
       return lengthMs;
     }
-    return math.min(s.durationMs, maxClipMs);
+    // A short selection from a longer recording must end where the user
+    // trimmed it. The rest of the video plays in silence.
+    return math.min(s.durationMs, fitToSound ? maxClipMs : lengthMs);
   }
 
   /// True when the clip is shorter than the sound and loops under it.
@@ -172,6 +185,7 @@ class VideoDraft {
   };
 
   VideoDraft copyWith({
+    bool? recovered,
     int? startMs,
     int? lengthMs,
     SquareCrop? crop,
@@ -190,6 +204,8 @@ class VideoDraft {
     newSound: newSound ?? this.newSound,
     fitToSound: fitToSound ?? this.fitToSound,
     caption: clearCaption ? null : (caption ?? this.caption),
+    editing: editing,
+    recovered: recovered ?? this.recovered,
   );
 }
 

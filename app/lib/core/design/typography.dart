@@ -89,7 +89,7 @@ abstract final class PeelType {
   );
 
   static TextStyle tag({Color? color}) => _interTight(
-    size: 12,
+    size: 13,
     weight: FontWeight.w800,
     trackingEm: 0.1,
     color: color ?? PeelColors.white,

@@ -103,7 +103,15 @@ abstract final class PeelPairs {
   static const all = [mint, bubblegum, butter, sky, lilac];
 
   /// The same pair every time for the same [key], e.g. a pack's colour.
-  static InkPair forKey(String key) => all[key.hashCode.abs() % all.length];
+  static InkPair forKey(String key) {
+    // String.hashCode can change between runs. Use a fixed 31-bit hash of
+    // the pack identifier so renaming a pack never changes its colour.
+    var hash = 0;
+    for (final unit in key.codeUnits) {
+      hash = (hash * 31 + unit) & 0x7fffffff;
+    }
+    return all[hash % all.length];
+  }
 }
 
 /// A colour with a human name, for pickers that need an accessible label.

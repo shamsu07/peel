@@ -11,6 +11,12 @@ import '../export/sticker_image.dart';
 
 typedef LibraryPack = ({PackEntry pack, List<StickerRecord> stickers});
 
+/// The shelf and the opened pack must describe the same handoff state.
+String? packNotice(PackEntry pack, {required bool isIOS}) {
+  if (isIOS) return pack.hasLocalChanges ? 'Changes in Peel only' : null;
+  return pack.inWhatsApp ? null : 'Not in WhatsApp';
+}
+
 /// The first three stickers stay on the folder as more are added. Match the
 /// order in the pack picker, even if the stickers were made in another order.
 List<LibraryPack> libraryPacks(
@@ -26,15 +32,19 @@ List<LibraryPack> libraryPacks(
   final folders = <LibraryPack>[];
   for (final pack in manifest.packs.reversed) {
     final members = byPack[pack.identifier];
-    if (!pack.inWhatsApp || members == null) continue;
+    // Packs removed in WhatsApp remain here so they can be added again.
+    // Don't show empty packs or abandoned first attempts.
+    if (!pack.everSent || members == null) continue;
     final byFile = {
       for (final r in members)
         if (r.packFile != null) r.packFile!: r,
     };
+    final indexed = {for (final entry in pack.stickers) entry.imageFile};
     final stickers = [
       for (final entry in pack.userStickers) ?byFile[entry.imageFile],
-      // Older library records may only have a pack identifier.
-      ...members.where((r) => r.packFile == null),
+      // Older records can lack a file reference. A partial index recovery
+      // can also leave a member without a matching manifest entry.
+      ...members.where((r) => !indexed.contains(r.packFile)),
     ];
     if (stickers.isNotEmpty) folders.add((pack: pack, stickers: stickers));
   }
@@ -120,9 +130,13 @@ class _PackCover extends StatelessWidget {
     final count = stickers.length;
     final caption = '$count sticker${count == 1 ? '' : 's'}';
     final spots = _fan[math.min(3, count) - 1];
+    final notice = packNotice(
+      pack,
+      isIOS: Theme.of(context).platform == TargetPlatform.iOS,
+    );
     return Semantics(
       button: true,
-      label: '${pack.name}, $caption',
+      label: [pack.name, caption, ?notice].join(', '),
       excludeSemantics: true,
       onTap: onTap,
       child: PeelPress(
@@ -175,6 +189,13 @@ class _PackCover extends StatelessWidget {
                 textAlign: TextAlign.center,
                 style: PeelType.caption(),
               ),
+              if (notice != null)
+                Text(
+                  notice,
+                  textAlign: TextAlign.center,
+                  style: PeelType.caption(color: PeelColors.ink)
+                      .copyWith(fontWeight: FontWeight.w700),
+                ),
             ],
           ),
         ),

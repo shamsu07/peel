@@ -1,5 +1,6 @@
 import 'package:go_router/go_router.dart';
 
+import '../../create/draft_recovery.dart';
 import '../../features/create/peeling_screen.dart';
 import '../../features/create/start.dart';
 import '../../features/export/no_whatsapp_screen.dart';
@@ -20,9 +21,11 @@ GoRouter buildRouter() => GoRouter(
   routes: [
     GoRoute(
       path: Routes.home,
-      builder: (_, state) => state.uri.queryParameters['new'] == '1'
-          ? const OpensNewSticker(child: HomeScreen())
-          : const HomeScreen(),
+      builder: (_, state) => DraftRecovery(
+        child: state.uri.queryParameters['new'] == '1'
+            ? const OpensNewSticker(child: HomeScreen())
+            : const HomeScreen(),
+      ),
     ),
     GoRoute(
       path: Routes.peeling,
@@ -38,7 +41,10 @@ GoRouter buildRouter() => GoRouter(
       path: Routes.videoText,
       builder: (_, _) => const TextEditorScreen(forVideo: true),
     ),
-    GoRoute(path: Routes.making, builder: (_, _) => const MakingScreen()),
+    GoRoute(
+      path: Routes.making,
+      builder: (_, state) => MakingScreen(asCopy: state.extra == true),
+    ),
     GoRoute(
       path: '/sticker/:id/ready',
       builder: (_, state) => ReadyScreen(id: state.pathParameters['id']!),

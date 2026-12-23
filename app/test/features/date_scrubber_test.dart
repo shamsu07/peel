@@ -33,7 +33,11 @@ void main() {
     });
 
     /// A 600 px header (the packs), then dated sections, then 140 px.
-    Future<void> pump(WidgetTester tester, List<DateSection> sections) async {
+    Future<void> pump(
+      WidgetTester tester,
+      List<DateSection> sections, {
+      VoidCallback? onStickerTap,
+    }) async {
       controller = ScrollController();
       addTearDown(controller.dispose);
       tester.view.physicalSize = const Size(400, 800);
@@ -49,7 +53,13 @@ void main() {
                   slivers: [
                     const SliverToBoxAdapter(child: SizedBox(height: 600)),
                     for (final s in sections)
-                      SliverToBoxAdapter(child: SizedBox(height: s.height)),
+                      SliverToBoxAdapter(
+                        child: GestureDetector(
+                          onTap: onStickerTap,
+                          behavior: HitTestBehavior.opaque,
+                          child: SizedBox(height: s.height),
+                        ),
+                      ),
                     const SliverToBoxAdapter(child: SizedBox(height: 140)),
                   ],
                 ),
@@ -130,6 +140,52 @@ void main() {
       ]);
       await fling(tester);
       expect(opacity(tester), 0);
+    });
+
+    testWidgets(
+      'the label changes at the top edge, not the next visible date',
+      (tester) async {
+        await pump(tester, const [
+          (label: 'Today', height: 900.0),
+          (label: 'Yesterday', height: 1000.0),
+          (label: 'March', height: 240.0),
+        ]);
+        await fling(tester);
+        await tester.pumpAndSettle();
+        final rail = find.bySemanticsLabel('Jump to a date');
+        final top = tester.getTopRight(rail) - const Offset(10, 0);
+        final gesture = await tester.startGesture(top + const Offset(0, 200));
+        await tester.pumpAndSettle();
+        // 600 px of header, 900 px of Today. Yesterday is already visible.
+        expect(controller.offset, inExclusiveRange(1300, 1500));
+        expect(find.text('Today'), findsOneWidget);
+        await gesture.moveTo(top + const Offset(0, 240));
+        await tester.pumpAndSettle();
+        expect(controller.offset, greaterThan(1500));
+        expect(find.text('Yesterday'), findsOneWidget);
+        await gesture.moveTo(top + const Offset(0, 380));
+        await tester.pumpAndSettle();
+        expect(controller.offset, controller.position.maxScrollExtent);
+        expect(find.text('Yesterday'), findsOneWidget);
+        await gesture.up();
+        await tester.pumpAndSettle();
+      },
+    );
+
+    testWidgets('taps beside the active rail still reach the sticker', (
+      tester,
+    ) async {
+      var taps = 0;
+      await pump(tester, many, onStickerTap: () => taps++);
+      await fling(tester);
+      await tester.pumpAndSettle();
+      final rail = find.bySemanticsLabel('Jump to a date');
+      final stickerEdge = tester.getTopRight(rail) + const Offset(-21, 120);
+      final before = controller.offset;
+      await tester.tapAt(stickerEdge);
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+      expect(controller.offset, before);
     });
 
     testWidgets('dragging the rail jumps through the dates, with clicks', (

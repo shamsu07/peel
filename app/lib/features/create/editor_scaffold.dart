@@ -15,6 +15,7 @@ class EditorScaffold extends StatelessWidget {
     required this.dirty,
     required this.body,
     this.trailing,
+    this.onSaveCopy,
     this.busy = false,
     this.discardTitle = 'Discard this sticker?',
   });
@@ -22,6 +23,7 @@ class EditorScaffold extends StatelessWidget {
   final String title;
   final String action;
   final VoidCallback? onCommit;
+  final VoidCallback? onSaveCopy;
   final bool dirty;
   final bool busy;
   final Widget? trailing;
@@ -96,6 +98,13 @@ class EditorScaffold extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 8),
+                    if (onSaveCopy != null) ...[
+                      SecondaryPillButton(
+                        label: 'Save as a copy',
+                        onPressed: busy ? null : onSaveCopy,
+                      ),
+                      const SizedBox(height: 8),
+                    ],
                     Semantics(
                       liveRegion: busy,
                       child: PrimaryPillButton(

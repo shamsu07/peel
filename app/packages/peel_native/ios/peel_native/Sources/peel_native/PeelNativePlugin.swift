@@ -286,11 +286,15 @@ public class PeelNativePlugin: NSObject, FlutterPlugin, PeelNativeApi {
       {
         let total = try await audioAsset.load(.duration)
         let start = CMTime(value: job.audioStartMs, timescale: 1000)
-        let available = CMTimeSubtract(total, start)
-        let take = CMTimeMinimum(duration, available)
-        if take > .zero {
-          try audioTrack.insertTimeRange(CMTimeRange(start: start, duration: take), of: audio, at: .zero)
+        let selection = CMTime(value: job.audioDurationMs, timescale: 1000)
+        guard total.isNumeric, start >= .zero, selection > .zero, start < total else {
+          throw PeelNativeError.message("Invalid sound selection")
         }
+        let available = CMTimeSubtract(total, start)
+        let take = CMTimeMinimum(selection, CMTimeMinimum(duration, available))
+        try audioTrack.insertTimeRange(CMTimeRange(start: start, duration: take), of: audio, at: .zero)
+      } else {
+        throw PeelNativeError.message("Could not read the selected sound")
       }
     }
 

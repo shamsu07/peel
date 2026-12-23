@@ -5,16 +5,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../app_state.dart';
 import '../../core/build_info.dart';
 import '../../core/appearance.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/routing/routes.dart';
+import '../../core/updates.dart' show checksForUpdates;
 import '../../core/widgets/common.dart';
 import '../../core/widgets/peel_press.dart';
 import '../export/sound_note.dart';
 import '../export/sticker_actions.dart';
 import '../../whatsapp/whatsapp_bridge.dart';
+
+// Walk the library only while Settings is open. Reopening it after an edit
+// or deletion should show the new size.
+final _storageProvider = FutureProvider.autoDispose<int>((ref) async {
+  final store = await ref.watch(libraryStoreProvider.future);
+  return store.storageBytes();
+}, retry: (_, _) => null);
+
+String _storageSize(int bytes) {
+  if (bytes < 1000) return '$bytes B';
+  if (bytes < 1000000) return '${(bytes / 1000).toStringAsFixed(1)} KB';
+  if (bytes < 1000000000) return '${(bytes / 1000000).toStringAsFixed(1)} MB';
+  return '${(bytes / 1000000000).toStringAsFixed(1)} GB';
+}
 
 /// Settings: grouped sections of rows, the pattern people know from their
 /// phone's own settings. Explanations live on their own pages.
@@ -55,6 +71,7 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final check = ref.watch(whatsAppStatusProvider);
     final status = check.value;
     final appearance = ref.watch(appearanceProvider);
+    final storage = ref.watch(_storageProvider);
 
     Widget appRow({required bool business}) {
       final name = business ? 'WhatsApp Business' : 'WhatsApp';
@@ -157,6 +174,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
               ],
             ),
             SettingsGroup(
+              title: 'Storage',
+              children: [
+                SettingsRow(
+                  icon: Icons.storage_rounded,
+                  pair: PeelPairs.lilac,
+                  title: 'Stickers and packs',
+                  subtitle: 'Includes files kept for editing.',
+                  value: storage.when(
+                    data: _storageSize,
+                    loading: () => 'Checking…',
+                    error: (_, _) => 'Unavailable',
+                  ),
+                ),
+              ],
+            ),
+            SettingsGroup(
               title: 'Help',
               children: [
                 SettingsRow(
@@ -240,6 +273,7 @@ class SettingsGroup extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.only(left: 4, bottom: 8),
             child: Semantics(
+              container: true,
               header: true,
               child: Text(
                 title.toUpperCase(),
@@ -270,7 +304,7 @@ class SettingsGroup extends StatelessWidget {
                         child: Divider(
                           height: 1,
                           thickness: 1,
-                          color: PeelColors.paper,
+                          color: PeelColors.hairline,
                         ),
                       ),
                   ],
@@ -388,18 +422,44 @@ class InfoPage extends StatelessWidget {
     sections: [
       (
         'Everything happens on your phone',
-        'Peel cuts out, trims and compresses your stickers on this phone. The '
-            'photos, videos and sounds you pick or record are never uploaded.',
+        'Peel makes stickers on your phone. It doesn’t upload your media '
+            'to a server or ask you to create an account.',
       ),
       (
-        'No account',
-        'There’s no sign-up and no profile. Peel doesn’t know who you are.',
+        'While you edit',
+        'Peel keeps one draft so you can pick up where you left off. '
+            'It can include the full video and sound file you picked. '
+            'Saving, discarding or replacing the draft clears it.',
       ),
       (
-        'What leaves your phone',
-        'Only what you choose to send: stickers you add to WhatsApp, and files '
-            'you save or share.',
+        'What a saved sticker keeps',
+        'To let you edit again, Peel keeps a resized, uncropped photo and '
+            'its cut-out, or the square video clip you first saved. The clip '
+            'keeps its original audio even if you mute or replace it. '
+            'An added sound can include the full recording or audio file '
+            'so you can change the trim.',
       ),
+      (
+        'Sharing and deleting',
+        'WhatsApp gets the finished pack, including the sounds you chose '
+            'to share. Deleting a pack in Peel keeps your stickers unless '
+            'you choose to delete them too. Deleting a sticker removes its '
+            'editing files after Undo expires. Copies you saved or shared '
+            'are separate.',
+      ),
+      if (Platform.isIOS)
+        (
+          'WhatsApp on iPhone',
+          'WhatsApp keeps its own copy. Editing or deleting a pack here '
+              'doesn’t change that copy. Remove it in WhatsApp separately.',
+        ),
+      if (Platform.isAndroid && checksForUpdates)
+        (
+          'Update checks',
+          'When you open or return to Peel, it checks peelsticker.fun for '
+              'updates and reuses a successful check for one hour. The site '
+              'receives your IP address and app version.',
+        ),
       if (Platform.isAndroid)
         (
           'Cut-outs on Android',
@@ -582,6 +642,7 @@ class _AppearanceOption extends StatelessWidget {
                 const SizedBox(height: 6),
                 Text(
                   label,
+                  textAlign: TextAlign.center,
                   style: PeelType.caption(color: PeelColors.ink).copyWith(
                     fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
                   ),

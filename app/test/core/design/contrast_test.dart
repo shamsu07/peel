@@ -15,6 +15,16 @@ double contrast(Color a, Color b) {
 }
 
 void main() {
+  test('pack colour assignments stay stable across app starts', () {
+    expect(PeelPairs.forKey('peel_still_1'), PeelPairs.butter);
+    expect(PeelPairs.forKey('peel_moving_b12'), PeelPairs.mint);
+    expect(PeelPairs.forKey('peel_still_p1797601688000000'), PeelPairs.sky);
+    expect(
+      PeelPairs.forKey('peel_moving_p1797601688000010'),
+      PeelPairs.bubblegum,
+    );
+  });
+
   group('Text contrast meets WCAG AA', () {
     for (final pair in PeelPairs.all) {
       test('${pair.name} ink on ${pair.name} fill', () {
@@ -53,6 +63,10 @@ void main() {
             );
           }
           final theme = buildPeelTheme();
+          expect(
+            contrast(PeelColors.danger, PeelColors.closeFill),
+            greaterThanOrEqualTo(4.5),
+          );
           expect(theme.colorScheme.error, PeelColors.danger);
           expect(
             contrast(theme.colorScheme.onError, theme.colorScheme.error),
@@ -61,6 +75,10 @@ void main() {
         });
 
         test('segment labels and primary buttons', () {
+          expect(
+            contrast(PeelColors.muted, PeelColors.track),
+            greaterThanOrEqualTo(3),
+          );
           expect(
             contrast(PeelColors.mutedStrong, PeelColors.track),
             greaterThanOrEqualTo(4.5),

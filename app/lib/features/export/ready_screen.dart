@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -35,6 +36,11 @@ class _ReadyScreenState extends ConsumerState<ReadyScreen> {
     final record = records.where((r) => r.id == widget.id).firstOrNull;
     if (record == null) return const Scaffold(body: SizedBox());
 
+    final packId = record.packIdentifier;
+    final pack = packId == null
+        ? null
+        : ref.watch(stickerPackProvider(packId)).value;
+    final update = pack?.everSent == true;
     final compact = MediaQuery.sizeOf(context).height < 700;
     final size = compact ? 146.0 : 204.0;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
@@ -100,11 +106,26 @@ class _ReadyScreenState extends ConsumerState<ReadyScreen> {
             ],
           ),
           if (record.hasSound) StickerSoundNote(record: record),
+          if (update)
+            Padding(
+              padding: const EdgeInsets.only(top: 12),
+              child: Text(
+                Platform.isIOS
+                    ? 'Saved in ${pack!.name}. Sending it to WhatsApp adds a new copy of the pack.'
+                    : 'Saved in ${pack!.name}. If WhatsApp still shows the old sticker, add the pack again.',
+                style: PeelType.caption(),
+                textAlign: TextAlign.center,
+              ),
+            ),
         ],
       ),
       actions: SaveAndShare(record),
       primary: PrimaryPillButton.whatsApp(
-        label: _sending ? 'Preparing…' : 'Add to WhatsApp',
+        label: _sending
+            ? 'Preparing…'
+            : update
+            ? 'Send updated pack'
+            : 'Add to WhatsApp',
         leading: Icon(
           _sending ? Icons.hourglass_top_rounded : Icons.add_rounded,
           size: 20,
@@ -114,7 +135,7 @@ class _ReadyScreenState extends ConsumerState<ReadyScreen> {
             : () async {
                 setState(() => _sending = true);
                 try {
-                  await sendToWhatsApp(context, ref, record);
+                  await sendToWhatsApp(context, ref, record, again: update);
                 } finally {
                   if (mounted) setState(() => _sending = false);
                 }

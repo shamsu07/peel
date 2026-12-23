@@ -1,3 +1,4 @@
+import '../core/storage.dart';
 import '../sticker_engine/sticker_check.dart';
 
 enum StickerSource { photo, video }
@@ -53,6 +54,8 @@ class StickerRecord {
     required this.createdAt,
     required this.webpFile,
     required this.previewFile,
+    this.recipe,
+    this.recipeFiles = const [],
     this.sound,
     this.handoffVideo,
     this.soundFile,
@@ -64,21 +67,34 @@ class StickerRecord {
   });
 
   factory StickerRecord.fromJson(Map<String, Object?> json) => StickerRecord(
-    id: json['id']! as String,
+    id: localName(json['id']! as String),
     kind: StickerKind.values.byName(json['kind']! as String),
     source: StickerSource.values.byName(json['source']! as String),
     createdAt: DateTime.parse(json['createdAt']! as String),
-    webpFile: json['webpFile']! as String,
-    previewFile: json['previewFile']! as String,
+    webpFile: localName(json['webpFile']! as String),
+    previewFile: localName(json['previewFile']! as String),
+    recipe: (json['recipe'] as Map?)?.cast<String, Object?>(),
+    recipeFiles: [
+      for (final f in (json['recipeFiles'] as List? ?? const []))
+        localName(f as String),
+    ],
     sound: json['sound'] == null
         ? null
         : StickerSound.fromJson((json['sound']! as Map).cast()),
-    handoffVideo: json['handoffVideo'] as String?,
-    soundFile: json['soundFile'] as String?,
-    packIdentifier: json['packIdentifier'] as String?,
-    packFile: json['packFile'] as String?,
+    handoffVideo: json['handoffVideo'] == null
+        ? null
+        : localName(json['handoffVideo']! as String),
+    soundFile: json['soundFile'] == null
+        ? null
+        : localName(json['soundFile']! as String),
+    packIdentifier: json['packIdentifier'] == null
+        ? null
+        : localName(json['packIdentifier']! as String),
+    packFile: json['packFile'] == null
+        ? null
+        : localName(json['packFile']! as String),
     sentToWhatsApp: (json['sentToWhatsApp'] as bool?) ?? false,
-    emojis: ((json['emojis'] as List?) ?? const ['😀']).cast<String>(),
+    emojis: ((json['emojis'] as List?) ?? const ['😀']).cast<String>().toList(),
     accessibilityText: (json['accessibilityText'] as String?) ?? '',
   );
 
@@ -94,6 +110,8 @@ class StickerRecord {
   /// copying and the sound-sticker video.
   final String previewFile;
 
+  final Map<String, Object?>? recipe;
+  final List<String> recipeFiles;
   final StickerSound? sound;
 
   /// The MP4 made for WhatsApp's "Create sticker" (stickers with sound).
@@ -117,25 +135,33 @@ class StickerRecord {
   bool get hasSound => sound != null;
 
   StickerRecord copyWith({
+    String? id,
+    DateTime? createdAt,
     StickerSound? sound,
+    bool clearSound = false,
+    bool clearHandoffVideo = false,
+    bool clearSoundFile = false,
+    bool clearPack = false,
     String? handoffVideo,
     String? soundFile,
     String? packIdentifier,
     String? packFile,
     bool? sentToWhatsApp,
   }) => StickerRecord(
-    id: id,
+    id: id ?? this.id,
     kind: kind,
     source: source,
-    createdAt: createdAt,
+    recipe: recipe,
+    recipeFiles: recipeFiles,
+    createdAt: createdAt ?? this.createdAt,
     webpFile: webpFile,
     previewFile: previewFile,
-    sound: sound ?? this.sound,
-    handoffVideo: handoffVideo ?? this.handoffVideo,
-    soundFile: soundFile ?? this.soundFile,
-    packIdentifier: packIdentifier ?? this.packIdentifier,
-    packFile: packFile ?? this.packFile,
-    sentToWhatsApp: sentToWhatsApp ?? this.sentToWhatsApp,
+    sound: clearSound ? null : sound ?? this.sound,
+    handoffVideo: clearHandoffVideo ? null : handoffVideo ?? this.handoffVideo,
+    soundFile: clearSoundFile ? null : soundFile ?? this.soundFile,
+    packIdentifier: clearPack ? null : packIdentifier ?? this.packIdentifier,
+    packFile: clearPack ? null : packFile ?? this.packFile,
+    sentToWhatsApp: clearPack ? false : sentToWhatsApp ?? this.sentToWhatsApp,
     emojis: emojis,
     accessibilityText: accessibilityText,
   );
@@ -144,6 +170,8 @@ class StickerRecord {
     'id': id,
     'kind': kind.name,
     'source': source.name,
+    if (recipe != null) 'recipe': recipe,
+    if (recipeFiles.isNotEmpty) 'recipeFiles': recipeFiles,
     'createdAt': createdAt.toIso8601String(),
     'webpFile': webpFile,
     'previewFile': previewFile,

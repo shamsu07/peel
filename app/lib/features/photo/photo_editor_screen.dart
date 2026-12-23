@@ -35,7 +35,8 @@ class PhotoEditorScreen extends ConsumerStatefulWidget {
 class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
   bool _saving = false;
   bool _previewNewSound = false;
-  late final CutMode? _initialMode;
+  PhotoStage _stage = PhotoStage.rendering;
+  late final PhotoDraft? _initial;
   // Switching between modes should not throw away careful framing.
   (double, Offset) _otherFrame = (1, Offset.zero);
   late final PhotoDraftNotifier _drafts;
@@ -43,7 +44,7 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
   @override
   void initState() {
     super.initState();
-    _initialMode = ref.read(photoDraftProvider)?.composition.mode;
+    _initial = ref.read(photoDraftProvider);
     _drafts = ref.read(photoDraftProvider.notifier);
     // Captions paint on a canvas, so wait for their fonts, then repaint.
     Caption.ensureFontsLoaded().then((_) {
@@ -137,16 +138,22 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
     }
   }
 
-  Future<void> _save(PhotoDraft draft) async {
+  Future<void> _save(PhotoDraft draft, {bool asCopy = false}) async {
     if (_saving) return;
     setState(() => _saving = true);
     try {
+      final native = ref.read(nativeProvider);
+      final notifier = ref.read(libraryProvider.notifier);
       final record = await savePhotoSticker(
         draft: draft,
         library: await ref.read(libraryStoreProvider.future),
-        native: ref.read(nativeProvider),
+        native: native,
+        asCopy: asCopy,
+        onUpdate: (stage) {
+          if (mounted) setState(() => _stage = stage);
+        },
       );
-      await ref.read(libraryProvider.notifier).reload();
+      await notifier.showSaved(record);
       if (!mounted) return;
       HapticFeedback.lightImpact();
       context.pushReplacement(Routes.ready(record.id));
@@ -173,6 +180,8 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
       return const Scaffold(body: SizedBox());
     }
     final c = draft.composition;
+    final original = _initial?.composition;
+    final editing = draft.editing != null;
     final sound = draft.sound;
     final framed = c.zoom != 1 || c.pan != Offset.zero;
     final tiny = math.min(c.original.width, c.original.height) < 256;
@@ -186,7 +195,7 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
     }
 
     return EditorScaffold(
-      title: 'Photo sticker',
+      title: editing ? 'Edit photo sticker' : 'Photo sticker',
       trailing: framed
           ? RoundIconButton(
               icon: Icons.center_focus_strong_rounded,
@@ -195,17 +204,32 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
             )
           : null,
       dirty:
-          framed ||
-          !c.whiteEdge ||
-          c.caption != null ||
-          sound != null ||
-          c.mode != _initialMode,
+          draft.recovered ||
+          (editing
+              ? c.zoom != original?.zoom ||
+                    c.pan != original?.pan ||
+                    c.mode != original?.mode ||
+                    c.whiteEdge != original?.whiteEdge ||
+                    c.caption != original?.caption ||
+                    sound != _initial?.sound
+              : framed ||
+                    !c.whiteEdge ||
+                    c.caption != null ||
+                    sound != null ||
+                    c.mode != original?.mode),
+      discardTitle: editing ? 'Discard changes?' : 'Discard this sticker?',
       busy: _saving,
       action: _saving
-          ? sound == null
-                ? 'Saving…'
-                : 'Saving with sound…'
+          ? switch (_stage) {
+              PhotoStage.rendering => 'Making sticker…',
+              PhotoStage.images => 'Saving photo…',
+              PhotoStage.sound => 'Adding sound…',
+              PhotoStage.saving => 'Saving…',
+            }
+          : editing
+          ? 'Save changes'
           : 'Save sticker',
+      onSaveCopy: editing ? () => _save(draft, asCopy: true) : null,
       onCommit: () => _save(draft),
       body: (context, box) {
         final size = math.min(

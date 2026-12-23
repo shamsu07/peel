@@ -50,26 +50,41 @@ Future<void> sendWaitingStickers(
     );
     if (picked == null || picked.isEmpty || !context.mounted) return;
 
-    final choice = await choosePack(
-      context,
-      ref,
-      kind: picked.first.kind,
-      count: picked.length,
-    );
+    final library = ref.read(libraryProvider.notifier);
+    final exporter = await ref.read(exporterProvider.future);
+    final id = picked.first.packIdentifier;
+    final existing = id != null && picked.every((r) => r.packIdentifier == id)
+        ? await exporter.packOf(picked.first)
+        : null;
     if (!context.mounted) return;
-    if (choice == null) {
-      previous = picked;
-      continue;
+    final SendResult result;
+    if (existing != null &&
+        existing.everSent &&
+        !existing.inWhatsApp &&
+        existing.userStickers.length == picked.length) {
+      // A whole removed pack has a stable identity. Restore that pack
+      // instead of asking for a new name and moving all of its members.
+      result = await exporter.resend(picked.first);
+    } else {
+      final choice = await choosePack(
+        context,
+        ref,
+        kind: picked.first.kind,
+        count: picked.length,
+        selection: picked,
+      );
+      if (!context.mounted) return;
+      if (choice == null) {
+        previous = picked;
+        continue;
+      }
+      result = await exporter.send(
+        picked,
+        packIdentifier: choice.identifier,
+        newPackName: choice.name,
+      );
     }
     previous = null;
-    final library = ref.read(libraryProvider.notifier);
-
-    final exporter = await ref.read(exporterProvider.future);
-    final result = await exporter.send(
-      picked,
-      packIdentifier: choice.identifier,
-      newPackName: choice.name,
-    );
     await library.reload();
     if (!context.mounted) return;
     switch (result.outcome) {

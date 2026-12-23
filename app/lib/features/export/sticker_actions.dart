@@ -11,6 +11,7 @@ import 'package:share_plus/share_plus.dart';
 import '../../app_state.dart';
 import '../../core/routing/routes.dart';
 import '../../core/widgets/common.dart';
+import '../../create/maker.dart';
 import '../../library/library_store.dart';
 import '../../library/sticker_record.dart';
 import '../../sticker_engine/render.dart';
@@ -75,6 +76,7 @@ Future<void> sendToWhatsApp(
   StickerRecord record, {
   bool openSentScreen = true,
   bool again = false,
+  bool move = false,
 }) async {
   if (!await checkWhatsApp(context, ref, id: record.id) || !context.mounted) {
     return;
@@ -82,11 +84,22 @@ Future<void> sendToWhatsApp(
   final library = ref.read(libraryProvider.notifier);
   final exporter = await ref.read(exporterProvider.future);
   final SendResult result;
-  if (again) {
+  final restore =
+      !move &&
+      !again &&
+      !record.sentToWhatsApp &&
+      record.packIdentifier != null &&
+      (await exporter.packOf(record))?.everSent == true;
+  if (again || restore) {
     result = await exporter.resend(record);
   } else {
     if (!context.mounted) return;
-    final choice = await choosePack(context, ref, kind: record.kind);
+    final choice = await choosePack(
+      context,
+      ref,
+      kind: record.kind,
+      excludeIdentifier: move ? record.packIdentifier : null,
+    );
     if (choice == null || !context.mounted) return;
     result = await exporter.send(
       [record],
@@ -152,6 +165,7 @@ Future<bool> saveToPhotos(
   StickerRecord record,
 ) async {
   try {
+    final native = ref.read(nativeProvider);
     final library = await ref.read(libraryStoreProvider.future);
     if (!await Gal.hasPermission() && !await Gal.requestPermission()) {
       if (context.mounted) {
@@ -168,9 +182,13 @@ Future<bool> saveToPhotos(
     // Stickers with a square video (moving ones, and any with sound) save
     // as that video, sound included: Photos shows an animated WebP as a
     // still, and a picture can't carry sound. Silent stills save as a PNG.
-    final video = record.handoffVideo;
-    if (video != null && await library.file(video).exists()) {
-      await Gal.putVideo(library.file(video).path);
+    final video = await handoffForExport(
+      record,
+      library: library,
+      native: native,
+    );
+    if (video != null) {
+      await Gal.putVideo(video);
     } else if (record.kind == StickerKind.moving) {
       await Gal.putImage(library.file(record.webpFile).path);
     } else {
@@ -227,11 +245,14 @@ Future<void> shareSticker(
 }
 
 Future<XFile> _shareFile(WidgetRef ref, StickerRecord record) async {
+  final native = ref.read(nativeProvider);
   final library = await ref.read(libraryStoreProvider.future);
-  final video = record.handoffVideo;
+  final video = record.hasSound
+      ? await handoffForExport(record, library: library, native: native)
+      : null;
   final XFile file;
-  if (record.hasSound && video != null && await library.file(video).exists()) {
-    file = XFile(library.file(video).path, mimeType: 'video/mp4');
+  if (video != null) {
+    file = XFile(video, mimeType: 'video/mp4');
   } else if (Platform.isIOS && record.kind == StickerKind.still) {
     // WhatsApp on iPhone turns any shared image into a photo and fills
     // the see-through parts with black, so share it on white instead.
@@ -251,7 +272,10 @@ Future<XFile> _shareFile(WidgetRef ref, StickerRecord record) async {
 
 /// The label for the share action: says when it shares a video.
 String shareLabel(StickerRecord record) =>
-    record.hasSound && record.handoffVideo != null
+    record.hasSound &&
+        (record.kind == StickerKind.still ||
+            record.handoffVideo != null ||
+            record.recipe != null)
     ? 'Share as video with sound'
     : Platform.isIOS
     ? 'Share as image'

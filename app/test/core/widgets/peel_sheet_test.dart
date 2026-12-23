@@ -46,6 +46,31 @@ void main() {
     expect(find.text(title), findsOneWidget);
   }
 
+  testWidgets('save feedback appears inside the open sheet', (tester) async {
+    await open(
+      tester,
+      Builder(
+        builder: (context) => TextButton(
+          onPressed: () => showPeelSnack(context, 'Saved to Photos.'),
+          child: const Text('Save to Photos'),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Save to Photos'));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Saved to Photos.'),
+      ),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(find.text('Saved to Photos.'), findsNothing);
+    expect(find.byType(BottomSheet), findsOneWidget);
+  });
+
   for (final reduced in [false, true]) {
     testWidgets('a swipe on a short sheet closes it (reduce motion $reduced)', (
       tester,

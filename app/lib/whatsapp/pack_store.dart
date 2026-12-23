@@ -3,8 +3,10 @@ import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:path_provider/path_provider.dart';
 
+import '../core/storage.dart';
 import '../sticker_engine/sticker_check.dart';
 import '../sticker_engine/sticker_sound.dart';
 import '../sticker_engine/whatsapp_rules.dart';
@@ -80,29 +82,58 @@ class PackStore {
 
   File get _manifestFile => File('${root.path}/packs.json');
 
-  Directory packDir(String identifier) => Directory('${root.path}/$identifier');
+  Directory packDir(String identifier) =>
+      Directory('${root.path}/${localName(identifier)}');
 
   File stickerFile(String identifier, String fileName) =>
-      File('${root.path}/$identifier/$fileName');
+      File('${packDir(identifier).path}/${localName(fileName)}');
 
   /// Deletes every pack this app stores. Packs already added to WhatsApp
   /// stay there until the user removes them in WhatsApp.
-  Future<void> clearAll() async {
+  Future<void> clearAll() => StoreLock.run(() async {
     if (await root.exists()) await root.delete(recursive: true);
-  }
+  });
 
-  Future<PackManifest> load() async {
-    if (!await _manifestFile.exists()) return PackManifest.empty;
-    final json = jsonDecode(await _manifestFile.readAsString());
-    return PackManifest.fromJson((json as Map).cast<String, Object?>());
-  }
+  Future<PackManifest> load() => StoreLock.run(
+    () => readIndex<PackManifest>(
+      _manifestFile,
+      empty: PackManifest.empty,
+      encode: (manifest) => manifest.toJson(),
+      identifiers: (manifest) => manifest.packs.map((p) => p.identifier),
+      decode: (data, damaged) {
+        final map = data as Map;
+        final items = map['packs'] as List;
+        final packs = <String, PackEntry>{};
+        for (final item in items) {
+          try {
+            final pack = PackEntry.fromJson((item as Map).cast());
+            if (packs.containsKey(pack.identifier)) {
+              damaged();
+            } else {
+              packs[pack.identifier] = pack;
+            }
+          } on Object {
+            damaged();
+          }
+        }
+        if (items.isNotEmpty && packs.isEmpty) {
+          throw const FormatException('No readable packs');
+        }
+        return PackManifest(
+          packs: packs.values.toList(),
+          androidPlayStoreLink: map['android_play_store_link'] as String? ?? '',
+          iosAppStoreLink: map['ios_app_store_link'] as String? ?? '',
+        );
+      },
+      // An older install may have no backup. Preserve the original and
+      // directories. Its library can still export the original stickers.
+      recover: () async => PackManifest.empty,
+    ),
+  );
 
-  Future<void> _save(PackManifest manifest) async {
-    await root.create(recursive: true);
-    final tmp = File('${_manifestFile.path}.tmp');
-    await tmp.writeAsString(jsonEncode(manifest.toJson()), flush: true);
-    await tmp.rename(_manifestFile.path);
-  }
+  /// Called under the shared lock, including library journal recovery.
+  Future<void> saveManifest(PackManifest manifest) =>
+      StoreLock.run(() => writeIndex(_manifestFile, manifest.toJson()));
 
   /// Adds a finished sticker to the current pack of its kind and returns
   /// that pack. Starts a new pack when the current one holds 30 of the
@@ -113,7 +144,7 @@ class PackStore {
     required Uint8List trayPng,
     List<String> emojis = const ['😀'],
     String accessibilityText = '',
-  }) async {
+  }) => StoreLock.run(() async {
     final check = checkSticker(webp, kind: kind);
     if (!check.passes) {
       throw ArgumentError('Sticker fails WhatsApp rules: ${check.problems}');
@@ -125,7 +156,12 @@ class PackStore {
     if (index == -1 ||
         packs[index].userStickers.length >=
             WhatsAppStickerRules.maxStickersPerPack) {
-      final number = packs.where((p) => p.kind == kind).length + 1;
+      var number = packs.where((p) => p.kind == kind).length + 1;
+      while (packs.any(
+        (p) => p.identifier == _newPack(kind, number).identifier,
+      )) {
+        number++;
+      }
       packs.add(_newPack(kind, number));
       index = packs.length - 1;
     }
@@ -133,7 +169,8 @@ class PackStore {
 
     final dir = packDir(pack.identifier);
     await dir.create(recursive: true);
-    final fileName = 's_${_clock().microsecondsSinceEpoch}.webp';
+    final fileName =
+        's_${_clock().microsecondsSinceEpoch}_${uniqueSuffix()}.webp';
     await stickerFile(
       pack.identifier,
       fileName,
@@ -150,9 +187,9 @@ class PackStore {
         accessibilityText: accessibilityText,
       ),
     ];
-    pack = await _withBonus(pack, users);
+    pack = await withBonus(pack, users);
     packs[index] = pack;
-    await _save(
+    await saveManifest(
       PackManifest(
         packs: packs,
         androidPlayStoreLink: manifest.androidPlayStoreLink,
@@ -160,7 +197,7 @@ class PackStore {
       ),
     );
     return pack;
-  }
+  });
 
   /// Packs of [kind] already in WhatsApp with room for [room] more of the
   /// user's stickers, newest first. These are the "existing packs" a new
@@ -184,7 +221,10 @@ class PackStore {
   /// The name a new pack of [kind] is offered: "My Stickers", then
   /// "My Stickers 2"… (or "My Video Stickers"…), skipping names in use.
   Future<String> suggestName(StickerKind kind) async {
-    final taken = (await load()).packs.map((p) => p.name).toSet();
+    final taken = (await load()).packs
+        .where((p) => p.everSent || p.userStickers.isNotEmpty)
+        .map((p) => p.name)
+        .toSet();
     final base = kind == StickerKind.still
         ? 'My Stickers'
         : 'My Video Stickers';
@@ -199,7 +239,10 @@ class PackStore {
   static const maxNameLength = 40;
 
   /// Makes a new, empty pack of [kind], named [name] or the suggested name.
-  Future<PackEntry> createPack(StickerKind kind, {String? name}) async {
+  Future<PackEntry> createPack(
+    StickerKind kind, {
+    String? name,
+  }) => StoreLock.run(() async {
     // Tidy up packs that never reached WhatsApp and have nothing left.
     final before = await load();
     final unused = before.packs
@@ -217,10 +260,10 @@ class PackStore {
     final given = name?.trim() ?? '';
     final packName = given.isEmpty
         ? await suggestName(kind)
-        : given.substring(0, given.length.clamp(0, maxNameLength));
+        : given.characters.take(maxNameLength).toString();
     final prefix = kind == StickerKind.still ? 'peel_still_p' : 'peel_moving_p';
     final pack = PackEntry(
-      identifier: '$prefix${_clock().microsecondsSinceEpoch}',
+      identifier: '$prefix${_clock().microsecondsSinceEpoch}_${uniqueSuffix()}',
       name: packName,
       publisher: publisher,
       kind: kind,
@@ -229,7 +272,7 @@ class PackStore {
       stickers: const [],
     );
     await packDir(pack.identifier).create(recursive: true);
-    await _save(
+    await saveManifest(
       PackManifest(
         packs: [...manifest.packs, pack],
         androidPlayStoreLink: manifest.androidPlayStoreLink,
@@ -237,7 +280,7 @@ class PackStore {
       ),
     );
     return pack;
-  }
+  });
 
   /// Adds one of the user's stickers to the pack [identifier]. Returns the
   /// updated pack and the sticker's file name in it.
@@ -248,21 +291,50 @@ class PackStore {
     List<String> emojis = const ['😀'],
     String accessibilityText = '',
     Uint8List? sound,
-  }) async {
+  }) => StoreLock.run(() async {
     final manifest = await load();
     final packs = [...manifest.packs];
     final index = packs.indexWhere((p) => p.identifier == identifier);
     if (index == -1) throw ArgumentError('No pack $identifier');
-    var pack = packs[index];
+    final result = await stageSticker(
+      packs[index],
+      webp: webp,
+      trayPng: trayPng,
+      sound: sound,
+      emojis: emojis,
+      accessibilityText: accessibilityText,
+    );
+    packs[index] = result.$1;
+    await saveManifest(manifest.withPacks(packs));
+    return result;
+  });
+
+  /// Write new assets without touching the live pack. The caller commits
+  /// the complete list after all stickers in a move or edit have succeeded.
+  Future<(PackEntry, String)> stageSticker(
+    PackEntry pack, {
+    required Uint8List webp,
+    required Uint8List trayPng,
+    required List<String> emojis,
+    required String accessibilityText,
+    required Uint8List? sound,
+    String? replacing,
+  }) => StoreLock.run(() async {
+    final identifier = pack.identifier;
+    final users = pack.userStickers;
+    final at = users.indexWhere((s) => s.imageFile == replacing);
+    if (replacing != null && at < 0) {
+      throw StateError('Sticker no longer in pack');
+    }
     final check = checkSticker(webp, kind: pack.kind);
     if (!check.passes) {
       throw ArgumentError('Sticker fails WhatsApp rules: ${check.problems}');
     }
-    if (pack.userStickers.length >= WhatsAppStickerRules.maxStickersPerPack) {
+    if (at < 0 && users.length >= WhatsAppStickerRules.maxStickersPerPack) {
       throw StateError('${pack.name} is full');
     }
     await packDir(identifier).create(recursive: true);
-    final base = 's_${_clock().microsecondsSinceEpoch}';
+    final base = 's_${_clock().microsecondsSinceEpoch}_${uniqueSuffix()}';
     final fileName = '$base.webp';
     await stickerFile(identifier, fileName).writeAsBytes(webp, flush: true);
     // A sound WhatsApp would refuse makes it refuse the whole pack, so only
@@ -272,27 +344,24 @@ class PackStore {
       soundName = '$base.opus';
       await stickerFile(identifier, soundName).writeAsBytes(sound, flush: true);
     }
-    final tray = stickerFile(identifier, trayFileName);
-    if (!await tray.exists()) await tray.writeAsBytes(trayPng, flush: true);
-    pack = await _withBonus(pack, [
-      ...pack.userStickers,
-      StickerEntry(
-        imageFile: fileName,
-        emojis: emojis,
-        accessibilityText: accessibilityText,
-        soundFile: soundName,
-      ),
-    ]);
-    packs[index] = pack;
-    await _save(
-      PackManifest(
-        packs: packs,
-        androidPlayStoreLink: manifest.androidPlayStoreLink,
-        iosAppStoreLink: manifest.iosAppStoreLink,
-      ),
+    if (users.isEmpty || at == 0) {
+      final tray = users.isEmpty ? trayFileName : '$base.png';
+      await stickerFile(identifier, tray).writeAsBytes(trayPng, flush: true);
+      pack = pack.copyWith(trayImageFile: tray);
+    }
+    final entry = StickerEntry(
+      imageFile: fileName,
+      emojis: emojis,
+      accessibilityText: accessibilityText,
+      soundFile: soundName,
     );
-    return (pack, fileName);
-  }
+    if (at == -1) {
+      users.add(entry);
+    } else {
+      users[at] = entry;
+    }
+    return (await withBonus(pack, users), fileName);
+  });
 
   /// Gives a sticker already in the pack [identifier] its [sound], for
   /// stickers that went in before packs carried sound. False if the sticker
@@ -301,7 +370,7 @@ class PackStore {
     String identifier,
     String imageFile,
     Uint8List sound,
-  ) async {
+  ) => StoreLock.run(() async {
     if (checkStickerSound(sound).isNotEmpty) return false;
     final manifest = await load();
     final packs = [...manifest.packs];
@@ -319,8 +388,8 @@ class PackStore {
       accessibilityText: s.accessibilityText,
       soundFile: soundName,
     );
-    packs[index] = await _withBonus(packs[index], users);
-    await _save(
+    packs[index] = await withBonus(packs[index], users);
+    await saveManifest(
       PackManifest(
         packs: packs,
         androidPlayStoreLink: manifest.androidPlayStoreLink,
@@ -328,37 +397,49 @@ class PackStore {
       ),
     );
     return true;
-  }
+  });
 
-  /// Renames a pack that hasn't reached WhatsApp yet.
-  Future<void> renamePack(String identifier, String name) async {
-    final manifest = await load();
-    await _save(
-      PackManifest(
-        packs: [
+  /// Renaming keeps the identifier and invalidates cached metadata.
+  Future<void> renamePack(String identifier, String name) => StoreLock.run(
+    () async {
+      final clean = name.trim();
+      if (clean.isEmpty || clean.characters.length > maxNameLength) {
+        throw ArgumentError('Pack names need 1 to $maxNameLength characters');
+      }
+      final manifest = await load();
+      final pack = manifest.packs.firstWhere((p) => p.identifier == identifier);
+      if (pack.name == clean) return;
+      await saveManifest(
+        manifest.withPacks([
           for (final p in manifest.packs)
-            p.identifier == identifier ? p.copyWith(name: name) : p,
-        ],
-        androidPlayStoreLink: manifest.androidPlayStoreLink,
-        iosAppStoreLink: manifest.iosAppStoreLink,
-      ),
-    );
-  }
+            p == pack
+                ? p.copyWith(
+                    name: clean,
+                    hasLocalChanges: p.everSent,
+                    imageDataVersion: p.imageDataVersion + 1,
+                  )
+                : p,
+        ]),
+      );
+    },
+  );
 
   /// Records that WhatsApp accepted the pack.
-  Future<void> markInWhatsApp(String identifier) async {
+  Future<void> markInWhatsApp(String identifier) => StoreLock.run(() async {
     final manifest = await load();
-    await _save(
+    await saveManifest(
       PackManifest(
         packs: [
           for (final p in manifest.packs)
-            p.identifier == identifier ? p.copyWith(inWhatsApp: true) : p,
+            p.identifier == identifier
+                ? p.copyWith(inWhatsApp: true, hasLocalChanges: false)
+                : p,
         ],
         androidPlayStoreLink: manifest.androidPlayStoreLink,
         iosAppStoreLink: manifest.iosAppStoreLink,
       ),
     );
-  }
+  });
 
   /// iPhone only: WhatsApp on iOS can't update a pack (a re-send adds a
   /// duplicate; Phase 0, 26 Nov 2026). So each send becomes a new pack that
@@ -368,7 +449,7 @@ class PackStore {
     required StickerKind kind,
     required List<BatchSticker> stickers,
     required Uint8List trayPng,
-  }) async {
+  }) => StoreLock.run(() async {
     if (stickers.isEmpty ||
         stickers.length > WhatsAppStickerRules.maxStickersPerPack) {
       throw ArgumentError('A batch needs 1 to 30 stickers');
@@ -378,8 +459,11 @@ class PackStore {
         ? 'My Stickers'
         : 'My Video Stickers';
     final prefix = kind == StickerKind.still ? 'peel_still_b' : 'peel_moving_b';
-    final number =
+    var number =
         manifest.packs.where((p) => p.identifier.startsWith(prefix)).length + 1;
+    while (manifest.packs.any((p) => p.identifier == '$prefix$number')) {
+      number++;
+    }
     var pack = PackEntry(
       identifier: '$prefix$number',
       name: number == 1 ? base : '$base $number',
@@ -410,8 +494,8 @@ class PackStore {
         ),
       );
     }
-    pack = await _withBonus(pack, entries);
-    await _save(
+    pack = await withBonus(pack, entries);
+    await saveManifest(
       PackManifest(
         packs: [...manifest.packs, pack],
         androidPlayStoreLink: manifest.androidPlayStoreLink,
@@ -419,79 +503,84 @@ class PackStore {
       ),
     );
     return pack;
-  }
+  });
 
   /// Removes one of the user's stickers. Bonus stickers refill the pack if
   /// it drops below 3. A pack with none of the user's stickers left is
   /// removed (returns null): the two bonus stickers alone aren't a valid
   /// pack, and on Android WhatsApp stops finding it.
-  Future<PackEntry?> removeSticker(String identifier, String imageFile) async {
-    final manifest = await load();
-    final packs = [...manifest.packs];
-    final index = packs.indexWhere((p) => p.identifier == identifier);
-    if (index == -1) return null;
+  Future<PackEntry?> removeSticker(String identifier, String imageFile) =>
+      StoreLock.run(() async {
+        final manifest = await load();
+        final packs = [...manifest.packs];
+        final index = packs.indexWhere((p) => p.identifier == identifier);
+        if (index == -1) return null;
 
-    final users = packs[index].userStickers
-        .where((s) => s.imageFile != imageFile)
-        .toList();
-    final removed = packs[index].stickers
-        .where((s) => s.imageFile == imageFile)
-        .firstOrNull;
-    for (final name in [imageFile, ?removed?.soundFile]) {
-      final file = stickerFile(identifier, name);
-      if (await file.exists()) await file.delete();
-    }
+        final users = packs[index].userStickers
+            .where((s) => s.imageFile != imageFile)
+            .toList();
+        final removed = packs[index].stickers
+            .where((s) => s.imageFile == imageFile)
+            .firstOrNull;
+        for (final name in [imageFile, ?removed?.soundFile]) {
+          final file = stickerFile(identifier, name);
+          if (await file.exists()) await file.delete();
+        }
 
-    if (users.isEmpty) {
-      packs.removeAt(index);
-      final dir = packDir(identifier);
-      if (await dir.exists()) await dir.delete(recursive: true);
-      await _save(
-        PackManifest(
-          packs: packs,
-          androidPlayStoreLink: manifest.androidPlayStoreLink,
-          iosAppStoreLink: manifest.iosAppStoreLink,
-        ),
-      );
-      return null;
-    }
-    final pack = await _withBonus(packs[index], users);
-    packs[index] = pack;
-    await _save(
-      PackManifest(
-        packs: packs,
-        androidPlayStoreLink: manifest.androidPlayStoreLink,
-        iosAppStoreLink: manifest.iosAppStoreLink,
-      ),
-    );
-    return pack;
-  }
+        if (users.isEmpty) {
+          packs.removeAt(index);
+          final dir = packDir(identifier);
+          if (await dir.exists()) await dir.delete(recursive: true);
+          await saveManifest(
+            PackManifest(
+              packs: packs,
+              androidPlayStoreLink: manifest.androidPlayStoreLink,
+              iosAppStoreLink: manifest.iosAppStoreLink,
+            ),
+          );
+          return null;
+        }
+        final pack = await withBonus(packs[index], users);
+        packs[index] = pack;
+        await saveManifest(
+          PackManifest(
+            packs: packs,
+            androidPlayStoreLink: manifest.androidPlayStoreLink,
+            iosAppStoreLink: manifest.iosAppStoreLink,
+          ),
+        );
+        return pack;
+      });
 
   /// Rebuilds the sticker list: the user's stickers first, then just enough
   /// bonus stickers to reach the minimum. Always bumps the version.
-  Future<PackEntry> _withBonus(PackEntry pack, List<StickerEntry> users) async {
-    final missing = WhatsAppStickerRules.minStickersPerPack - users.length;
-    final fillers = <StickerEntry>[];
-    if (missing > 0) {
-      final available = await bonus.bonusFor(pack.kind);
-      for (final b in available.take(missing)) {
-        final file = stickerFile(pack.identifier, b.fileName);
-        if (!await file.exists()) await file.writeAsBytes(b.bytes, flush: true);
-        fillers.add(
-          StickerEntry(
-            imageFile: b.fileName,
-            emojis: b.emojis,
-            accessibilityText: b.accessibilityText,
-            bonus: true,
-          ),
+  Future<PackEntry> withBonus(PackEntry pack, List<StickerEntry> users) =>
+      StoreLock.run(() async {
+        final missing = WhatsAppStickerRules.minStickersPerPack - users.length;
+        final fillers = <StickerEntry>[];
+        if (missing > 0) {
+          final available = await bonus.bonusFor(pack.kind);
+          for (final b in available.take(missing)) {
+            final file = stickerFile(pack.identifier, b.fileName);
+            if (!await file.exists()) {
+              await file.writeAsBytes(b.bytes, flush: true);
+            }
+            fillers.add(
+              StickerEntry(
+                imageFile: b.fileName,
+                emojis: b.emojis,
+                accessibilityText: b.accessibilityText,
+                bonus: true,
+              ),
+            );
+          }
+        }
+        return pack.copyWith(
+          stickers: [...users, ...fillers],
+          hasLocalChanges: pack.everSent,
+          imageDataVersion: pack.imageDataVersion + 1,
         );
-      }
-    }
-    return pack.copyWith(
-      stickers: [...users, ...fillers],
-      imageDataVersion: pack.imageDataVersion + 1,
-    );
-  }
+      });
 
   PackEntry _newPack(StickerKind kind, int number) {
     final base = kind == StickerKind.still

@@ -369,6 +369,7 @@ class HandoffJob {
     this.crop,
     this.audioPath,
     this.audioStartMs = 0,
+    required this.audioDurationMs,
     this.overlayPath,
   });
 
@@ -393,6 +394,10 @@ class HandoffJob {
 
   int audioStartMs;
 
+  /// Selected replacement audio only. Never extend this to fill the video.
+  /// Zero for original and muted clips.
+  int audioDurationMs;
+
   /// Video stickers: a square PNG drawn over every frame (the sticker's
   /// white edge, text and corners), so the MP4 looks like the sticker.
   String? overlayPath;
@@ -408,6 +413,7 @@ class HandoffJob {
       crop,
       audioPath,
       audioStartMs,
+      audioDurationMs,
       overlayPath,
     ];
   }
@@ -427,7 +433,8 @@ class HandoffJob {
       crop: result[6] as SquareCrop?,
       audioPath: result[7] as String?,
       audioStartMs: result[8]! as int,
-      overlayPath: result[9] as String?,
+      audioDurationMs: result[9]! as int,
+      overlayPath: result[10] as String?,
     );
   }
 
@@ -440,7 +447,7 @@ class HandoffJob {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(outPath, other.outPath) && _deepEquals(durationMs, other.durationMs) && _deepEquals(audioMode, other.audioMode) && _deepEquals(imagePath, other.imagePath) && _deepEquals(videoPath, other.videoPath) && _deepEquals(videoStartMs, other.videoStartMs) && _deepEquals(crop, other.crop) && _deepEquals(audioPath, other.audioPath) && _deepEquals(audioStartMs, other.audioStartMs) && _deepEquals(overlayPath, other.overlayPath);
+    return _deepEquals(outPath, other.outPath) && _deepEquals(durationMs, other.durationMs) && _deepEquals(audioMode, other.audioMode) && _deepEquals(imagePath, other.imagePath) && _deepEquals(videoPath, other.videoPath) && _deepEquals(videoStartMs, other.videoStartMs) && _deepEquals(crop, other.crop) && _deepEquals(audioPath, other.audioPath) && _deepEquals(audioStartMs, other.audioStartMs) && _deepEquals(audioDurationMs, other.audioDurationMs) && _deepEquals(overlayPath, other.overlayPath);
   }
 
   @override
@@ -449,7 +456,7 @@ class HandoffJob {
 
   @override
   String toString() {
-    return 'HandoffJob(outPath: $outPath, durationMs: $durationMs, audioMode: $audioMode, imagePath: $imagePath, videoPath: $videoPath, videoStartMs: $videoStartMs, crop: $crop, audioPath: $audioPath, audioStartMs: $audioStartMs, overlayPath: $overlayPath)';
+    return 'HandoffJob(outPath: $outPath, durationMs: $durationMs, audioMode: $audioMode, imagePath: $imagePath, videoPath: $videoPath, videoStartMs: $videoStartMs, crop: $crop, audioPath: $audioPath, audioStartMs: $audioStartMs, audioDurationMs: $audioDurationMs, overlayPath: $overlayPath)';
   }
 }
 

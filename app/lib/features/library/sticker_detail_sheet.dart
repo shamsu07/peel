@@ -1,6 +1,3 @@
-import 'dart:io';
-
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,7 +6,9 @@ import '../../core/design/tokens.dart';
 import '../../core/design/whatsapp_colors.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/common.dart';
+import '../../create/edit_sticker.dart';
 import '../../library/sticker_record.dart';
+import 'lifecycle_actions.dart';
 import '../export/export_layout.dart';
 import '../export/sticker_actions.dart';
 import '../export/sticker_preview.dart';
@@ -23,17 +22,6 @@ Future<void> showStickerDetail(
   context,
   (_) => _DetailSheet(record: record, host: context, hostRef: ref),
 );
-
-/// What deleting [r] does, said plainly. Android: Peel takes it out of its
-/// pack too, and WhatsApp updates its copy of the pack (the pack's version
-/// changes). iPhone: WhatsApp keeps its own copy of every pack it was sent,
-/// and no app can change that copy.
-String deletedMessage(StickerRecord r, {required bool isIOS}) {
-  if (!r.sentToWhatsApp) return 'Sticker deleted.';
-  return isIOS
-      ? 'Deleted from Peel. WhatsApp keeps the copy it has.'
-      : 'Deleted, and taken out of its WhatsApp pack.';
-}
 
 class _DetailSheet extends ConsumerStatefulWidget {
   const _DetailSheet({
@@ -56,39 +44,36 @@ class _DetailSheet extends ConsumerStatefulWidget {
 }
 
 class _DetailSheetState extends ConsumerState<_DetailSheet> {
-  void _delete() {
-    final record = widget.record;
-    final host = widget.host;
-    final messenger = ScaffoldMessenger.of(host);
-    HapticFeedback.lightImpact();
-    ref.read(libraryProvider.notifier).hide(record.id);
-    Navigator.of(context).pop();
-    messenger.hideCurrentSnackBar();
-    final bar = messenger.showSnackBar(
-      // Closes by itself after 5 s; Undo works until then.
-      peelSnackBar(
-        deletedMessage(record, isIOS: Platform.isIOS),
-        actionLabel: 'Undo',
-        duration: const Duration(seconds: 5),
-      ),
-      snackBarAnimationStyle: MediaQuery.disableAnimationsOf(context)
-          ? AnimationStyle.noAnimation
-          : peelSnackMotion,
-    );
-    // Delete for real only once Undo is no longer possible.
-    final container = ProviderScope.containerOf(host, listen: false);
-    bar.closed.then((reason) async {
-      if (reason != SnackBarClosedReason.action) {
-        final library = await container.read(libraryStoreProvider.future);
-        await library.delete(record);
-      }
-      await container.read(libraryProvider.notifier).reload();
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
-    final r = widget.record;
+    final r =
+        ref
+            .watch(libraryProvider)
+            .value
+            ?.where((s) => s.id == widget.record.id)
+            .firstOrNull ??
+        widget.record;
+    final id = r.packIdentifier;
+    final membership = id == null ? null : ref.watch(stickerPackProvider(id));
+    final checking = membership?.isLoading == true && !membership!.hasValue;
+    final pack = membership?.value;
+    final isIOS = Theme.of(context).platform == TargetPlatform.iOS;
+    final assigned = pack?.everSent == true;
+    final localChanges =
+        isIOS && assigned && (pack!.hasLocalChanges || !r.sentToWhatsApp);
+    final status = checking
+        ? 'Checking pack…'
+        : assigned
+        ? isIOS
+              ? localChanges
+                    ? '${pack.name} · Changes in Peel only'
+                    : 'Sent in ${pack!.name}'
+              : pack!.inWhatsApp
+              ? 'In ${pack.name}'
+              : '${pack.name} · Not in WhatsApp'
+        : r.sentToWhatsApp
+        ? (isIOS ? 'Sent to WhatsApp' : 'In WhatsApp')
+        : 'Not added to WhatsApp';
     final made = DateUtils.isSameDay(r.createdAt, DateTime.now())
         ? 'today'
         : MaterialLocalizations.of(context).formatMediumDate(r.createdAt);
@@ -156,11 +141,7 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
                     const SizedBox(width: 7),
                     Flexible(
                       child: Text(
-                        r.sentToWhatsApp
-                            ? (Platform.isIOS
-                                  ? 'Sent to WhatsApp'
-                                  : 'In WhatsApp')
-                            : 'Not added to WhatsApp',
+                        status,
                         style: PeelType.caption(color: PeelColors.ink)
                             .copyWith(fontWeight: FontWeight.w700),
                       ),
@@ -175,22 +156,71 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
               ],
             ),
             const SizedBox(height: 14),
-            if (!r.sentToWhatsApp)
+            _Row(
+              icon: r.recipe != null
+                  ? Icons.edit_rounded
+                  : Icons.volume_up_rounded,
+              iconBackground: PeelPairs.butter.fill,
+              iconColor: PeelPairs.butter.ink,
+              label: r.recipe != null ? 'Edit sticker' : 'Change sound',
+              onTap: () {
+                Navigator.of(context).pop();
+                editSticker(widget.host, widget.hostRef, r);
+              },
+            ),
+            if (r.recipe == null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(6, 0, 6, 8),
+                child: Text(
+                  'New stickers also let you edit the picture and text.',
+                  style: PeelType.caption(),
+                ),
+              ),
+            _Row(
+              icon: Icons.add_rounded,
+              iconBackground: WhatsAppColors.green,
+              iconColor: WhatsAppColors.onGreen,
+              label: checking
+                  ? 'Checking pack…'
+                  : assigned
+                  ? localChanges
+                        ? 'Send updated pack'
+                        : 'Add again to WhatsApp'
+                  : 'Add to WhatsApp',
+              onTap: checking
+                  ? null
+                  : () {
+                      Navigator.of(context).pop();
+                      sendToWhatsApp(
+                        widget.host,
+                        widget.hostRef,
+                        r,
+                        again: assigned,
+                        openSentScreen: false,
+                      );
+                    },
+            ),
+            if (assigned) ...[
+              if (isIOS)
+                Text(
+                  'WhatsApp keeps the old pack. Sending again adds a copy.',
+                  style: PeelType.caption(),
+                ),
               _Row(
-                icon: Icons.add_rounded,
-                iconBackground: WhatsAppColors.green,
-                iconColor: WhatsAppColors.onGreen,
-                label: 'Add to WhatsApp',
+                icon: Icons.drive_file_move_outline,
+                label: 'Move to another pack',
                 onTap: () {
                   Navigator.of(context).pop();
                   sendToWhatsApp(
                     widget.host,
                     widget.hostRef,
                     r,
+                    move: true,
                     openSentScreen: false,
                   );
                 },
               ),
+            ],
             if (copyKindFor(r) case final copy?)
               _Row(
                 icon: Icons.content_copy_rounded,
@@ -238,7 +268,10 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
               iconColor: PeelColors.danger,
               labelColor: PeelColors.danger,
               label: 'Delete sticker',
-              onTap: _delete,
+              onTap: () {
+                Navigator.of(context).pop();
+                deleteWithUndo(widget.host, widget.hostRef, [r]);
+              },
             ),
           ],
         ),

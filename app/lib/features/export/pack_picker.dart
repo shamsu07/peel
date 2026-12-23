@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -6,7 +8,9 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/pill_buttons.dart';
+import '../../library/sticker_record.dart';
 import '../../sticker_engine/sticker_check.dart';
+import '../../sticker_engine/whatsapp_rules.dart';
 import '../../whatsapp/pack_models.dart';
 import '../../whatsapp/pack_store.dart';
 
@@ -32,9 +36,34 @@ Future<PackChoice?> choosePack(
   WidgetRef ref, {
   required StickerKind kind,
   int count = 1,
+  String? excludeIdentifier,
+  List<StickerRecord> selection = const [],
 }) async {
+  assert(selection.isEmpty || count == selection.length);
   final exporter = await ref.read(exporterProvider.future);
-  final packs = await exporter.packsToJoin(kind, count: count);
+  // A selection can include members of a nearly full pack. Only stickers
+  // actually joining it consume slots. Never offer a no-op destination.
+  final candidates = await exporter.packsToJoin(
+    kind,
+    count: selection.isEmpty ? count : 1,
+  );
+  final packs = candidates.where((pack) {
+    if (pack.identifier == excludeIdentifier) return false;
+    final files = pack.userStickers.map((s) => s.imageFile).toSet();
+    final members = selection
+        .where(
+          (r) =>
+              r.packIdentifier == pack.identifier && files.contains(r.packFile),
+        )
+        .length;
+    final added = count - members;
+    return added > 0 &&
+        pack.userStickers.length + added <=
+            WhatsAppStickerRules.maxStickersPerPack;
+  }).toList();
+  final moving =
+      excludeIdentifier != null ||
+      selection.any((r) => r.packIdentifier != null);
   if (packs.isNotEmpty) {
     if (!context.mounted) return null;
     final picked = await showPeelSheet<PackChoice>(
@@ -42,6 +71,7 @@ Future<PackChoice?> choosePack(
       (_) => _PackSheet(
         packs: packs,
         count: count,
+        moving: moving,
         updatesMakeCopies: exporter.updatesMakeCopies,
       ),
     );
@@ -51,16 +81,29 @@ Future<PackChoice?> choosePack(
   if (!context.mounted) return null;
   final name = await showPeelSheet<String>(
     context,
-    (_) => _NameSheet(suggested: suggested),
+    (_) => _NameSheet(suggested: suggested, moving: moving),
   );
   return name == null ? null : PackChoice.newPack(name);
 }
 
-/// "Name your pack.": a suggested name, ready to keep or change.
+Future<String?> choosePackName(
+  BuildContext context, {
+  required String current,
+}) => showPeelSheet<String>(
+  context,
+  (_) => _NameSheet(suggested: current, renaming: true),
+);
+
 class _NameSheet extends StatefulWidget {
-  const _NameSheet({required this.suggested});
+  const _NameSheet({
+    required this.suggested,
+    this.renaming = false,
+    this.moving = false,
+  });
 
   final String suggested;
+  final bool renaming;
+  final bool moving;
 
   @override
   State<_NameSheet> createState() => _NameSheetState();
@@ -81,16 +124,30 @@ class _NameSheetState extends State<_NameSheet> {
     super.dispose();
   }
 
+  bool _missing = false;
+
   void _done() {
     final name = _controller.text.trim();
+    if (widget.renaming && name.isEmpty) {
+      setState(() => _missing = true);
+      return;
+    }
     Navigator.of(context).pop(name.isEmpty ? widget.suggested : name);
   }
 
   @override
   Widget build(BuildContext context) {
     return PeelSheet(
-      title: 'Name your pack.',
-      subtitle: 'You’ll find it under this name in WhatsApp.',
+      title: widget.renaming ? 'Rename pack.' : 'Name your pack.',
+      subtitle: widget.renaming
+          ? Platform.isIOS
+                ? 'The copy already in WhatsApp keeps its name.'
+                : 'Choose a new name for this pack.'
+          : widget.moving
+          ? Platform.isIOS
+                ? 'Stickers move in Peel. WhatsApp keeps earlier copies.'
+                : 'Stickers will leave their current packs and join this one.'
+          : 'You’ll find it under this name in WhatsApp.',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -101,12 +158,18 @@ class _NameSheetState extends State<_NameSheet> {
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _done(),
+            onChanged: (value) {
+              if (_missing && value.trim().isNotEmpty) {
+                setState(() => _missing = false);
+              }
+            },
             style: PeelType.label().copyWith(fontSize: 18),
             decoration: InputDecoration(
               filled: true,
               fillColor: PeelColors.paper,
-              hintText: widget.suggested,
-              hintStyle: PeelType.label(color: PeelColors.muted)
+              hintText: widget.renaming ? 'Pack name' : widget.suggested,
+              errorText: _missing ? 'Enter a pack name.' : null,
+              hintStyle: PeelType.label(color: PeelColors.mutedStrong)
                   .copyWith(fontSize: 18),
               counterStyle: PeelType.caption(),
               border: OutlineInputBorder(
@@ -125,11 +188,14 @@ class _NameSheetState extends State<_NameSheet> {
             ),
           ),
           const SizedBox(height: 16),
-          PrimaryPillButton.whatsApp(
-            label: 'Add to WhatsApp',
-            leading: const Icon(Icons.add_rounded, size: 20),
-            onPressed: _done,
-          ),
+          if (widget.renaming)
+            PrimaryPillButton(label: 'Save name', onPressed: _done)
+          else
+            PrimaryPillButton.whatsApp(
+              label: 'Add to WhatsApp',
+              leading: const Icon(Icons.add_rounded, size: 20),
+              onPressed: _done,
+            ),
         ],
       ),
     );
@@ -140,11 +206,13 @@ class _PackSheet extends ConsumerWidget {
   const _PackSheet({
     required this.packs,
     required this.count,
+    required this.moving,
     required this.updatesMakeCopies,
   });
 
   final List<PackEntry> packs;
   final int count;
+  final bool moving;
   final bool updatesMakeCopies;
 
   @override
@@ -156,8 +224,10 @@ class _PackSheet extends ConsumerWidget {
         maxHeight: MediaQuery.sizeOf(context).height * 0.85,
       ),
       child: PeelSheet(
-        title: 'Add to a pack.',
-        subtitle: 'Pick a pack for $what, or start a new one.',
+        title: moving ? 'Move to a pack.' : 'Add to a pack.',
+        subtitle: moving
+            ? 'Stickers move out of their current packs in Peel.'
+            : 'Pick a pack for $what, or start a new one.',
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

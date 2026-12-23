@@ -443,6 +443,11 @@ data class HandoffJob (
   val audioPath: String? = null,
   val audioStartMs: Long,
   /**
+   * Selected replacement audio only. Never extend this to fill the video.
+   * Zero for original and muted clips.
+   */
+  val audioDurationMs: Long,
+  /**
    * Video stickers: a square PNG drawn over every frame (the sticker's
    * white edge, text and corners), so the MP4 looks like the sticker.
    */
@@ -460,8 +465,9 @@ data class HandoffJob (
       val crop = pigeonVar_list[6] as SquareCrop?
       val audioPath = pigeonVar_list[7] as String?
       val audioStartMs = pigeonVar_list[8] as Long
-      val overlayPath = pigeonVar_list[9] as String?
-      return HandoffJob(outPath, durationMs, audioMode, imagePath, videoPath, videoStartMs, crop, audioPath, audioStartMs, overlayPath)
+      val audioDurationMs = pigeonVar_list[9] as Long
+      val overlayPath = pigeonVar_list[10] as String?
+      return HandoffJob(outPath, durationMs, audioMode, imagePath, videoPath, videoStartMs, crop, audioPath, audioStartMs, audioDurationMs, overlayPath)
     }
   }
   fun toList(): List<Any?> {
@@ -475,6 +481,7 @@ data class HandoffJob (
       crop,
       audioPath,
       audioStartMs,
+      audioDurationMs,
       overlayPath,
     )
   }
@@ -486,7 +493,7 @@ data class HandoffJob (
       return true
     }
     val other = other as HandoffJob
-    return MessagesPigeonUtils.deepEquals(this.outPath, other.outPath) && MessagesPigeonUtils.deepEquals(this.durationMs, other.durationMs) && MessagesPigeonUtils.deepEquals(this.audioMode, other.audioMode) && MessagesPigeonUtils.deepEquals(this.imagePath, other.imagePath) && MessagesPigeonUtils.deepEquals(this.videoPath, other.videoPath) && MessagesPigeonUtils.deepEquals(this.videoStartMs, other.videoStartMs) && MessagesPigeonUtils.deepEquals(this.crop, other.crop) && MessagesPigeonUtils.deepEquals(this.audioPath, other.audioPath) && MessagesPigeonUtils.deepEquals(this.audioStartMs, other.audioStartMs) && MessagesPigeonUtils.deepEquals(this.overlayPath, other.overlayPath)
+    return MessagesPigeonUtils.deepEquals(this.outPath, other.outPath) && MessagesPigeonUtils.deepEquals(this.durationMs, other.durationMs) && MessagesPigeonUtils.deepEquals(this.audioMode, other.audioMode) && MessagesPigeonUtils.deepEquals(this.imagePath, other.imagePath) && MessagesPigeonUtils.deepEquals(this.videoPath, other.videoPath) && MessagesPigeonUtils.deepEquals(this.videoStartMs, other.videoStartMs) && MessagesPigeonUtils.deepEquals(this.crop, other.crop) && MessagesPigeonUtils.deepEquals(this.audioPath, other.audioPath) && MessagesPigeonUtils.deepEquals(this.audioStartMs, other.audioStartMs) && MessagesPigeonUtils.deepEquals(this.audioDurationMs, other.audioDurationMs) && MessagesPigeonUtils.deepEquals(this.overlayPath, other.overlayPath)
   }
 
   override fun hashCode(): Int {
@@ -500,11 +507,12 @@ data class HandoffJob (
     result = 31 * result + MessagesPigeonUtils.deepHash(this.crop)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.audioPath)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.audioStartMs)
+    result = 31 * result + MessagesPigeonUtils.deepHash(this.audioDurationMs)
     result = 31 * result + MessagesPigeonUtils.deepHash(this.overlayPath)
     return result
   }
   override fun toString(): String {
-    return "HandoffJob(outPath=$outPath, durationMs=$durationMs, audioMode=$audioMode, imagePath=$imagePath, videoPath=$videoPath, videoStartMs=$videoStartMs, crop=$crop, audioPath=$audioPath, audioStartMs=$audioStartMs, overlayPath=$overlayPath)"
+    return "HandoffJob(outPath=$outPath, durationMs=$durationMs, audioMode=$audioMode, imagePath=$imagePath, videoPath=$videoPath, videoStartMs=$videoStartMs, crop=$crop, audioPath=$audioPath, audioStartMs=$audioStartMs, audioDurationMs=$audioDurationMs, overlayPath=$overlayPath)"
   }
 }
 

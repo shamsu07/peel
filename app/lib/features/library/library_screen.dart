@@ -9,20 +9,25 @@ import 'package:material_ui/material_ui.dart';
 import '../../app_state.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/error_log.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/peel_press.dart';
+import '../../core/widgets/pill_buttons.dart';
 import '../../library/sticker_record.dart';
 import '../../sticker_engine/sticker_check.dart';
 import '../../whatsapp/pack_models.dart';
 import '../create/start.dart';
+import '../export/pack_picker.dart';
 import '../export/sticker_actions.dart';
 import '../export/sticker_image.dart';
+import '../home/home_header.dart';
 import 'date_scrubber.dart';
 import 'library_controls.dart';
+import 'lifecycle_actions.dart';
 import 'pack_shelf.dart';
 import 'pending_sheet.dart';
+import 'selection_controls.dart';
 import 'sticker_detail_sheet.dart';
-import '../home/home_header.dart';
 
 /// The default view keeps each sticker in chronological order even after
 /// it joins a pack. Packs have a separate shelf and scroll position.
@@ -37,8 +42,10 @@ class LibraryScreen extends ConsumerStatefulWidget {
 
 class _LibraryScreenState extends ConsumerState<LibraryScreen>
     with WidgetsBindingObserver {
-  bool _sending = false;
+  bool _busy = false;
   bool _viewingPacks = false;
+  final _selected = <String>{};
+  bool get _selecting => _selected.isNotEmpty;
   LibraryFilter _filter = LibraryFilter.all;
   static const _gap = 10.0;
   static const _bottom = 16.0;
@@ -88,6 +95,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   void didUpdateWidget(LibraryScreen old) {
     super.didUpdateWidget(old);
     if (identical(old.stickers, widget.stickers)) return;
+    if (_selecting) {
+      _selected.retainAll(
+        widget.stickers.where(_filter.includes).map((r) => r.id),
+      );
+    }
     if (!widget.stickers.any(_filter.includes) ||
         widget.stickers.length > old.stickers.length) {
       _filter = LibraryFilter.all;
@@ -96,7 +108,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     _loadPacks();
   }
 
-  /// Packs in WhatsApp that hold at least one of the user's stickers.
+  /// Keep sent packs available even after they're removed in WhatsApp.
   Future<void> _loadPacks() async {
     final records = widget.stickers;
     if (!records.any((r) => r.packIdentifier != null)) {
@@ -104,8 +116,17 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       _viewingPacks = false;
       return;
     }
-    final store = await ref.read(packStoreProvider.future);
-    final manifest = await store.load();
+    final PackManifest manifest;
+    try {
+      final store = await ref.read(packStoreProvider.future);
+      manifest = await store.load();
+    } catch (error, stack) {
+      unawaited(ErrorLog.record('Loading packs', error, stack));
+      if (mounted && identical(records, widget.stickers)) {
+        showPeelSnack(context, 'Couldn’t load your packs. Try again.');
+      }
+      return;
+    }
     if (!mounted || !identical(records, widget.stickers)) return;
     setState(() {
       _packs = libraryPacks(manifest, records);
@@ -113,28 +134,106 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     });
   }
 
-  Future<void> _sendNew(List<StickerRecord> waiting) async {
-    if (_sending || waiting.isEmpty) return;
-    setState(() => _sending = true);
+  Future<void> _runAction(Future<void> Function() action) async {
+    if (_busy) return;
+    setState(() => _busy = true);
     try {
-      if (waiting.length == 1) {
-        await sendToWhatsApp(
-          context,
-          ref,
-          waiting.single,
-          openSentScreen: false,
-        );
-      } else {
-        await sendWaitingStickers(
-          context,
-          ref,
-          ids: waiting.map((s) => s.id).toSet(),
-        );
+      await action();
+    } catch (error, stack) {
+      unawaited(ErrorLog.record('Library action', error, stack));
+      if (mounted) {
+        showPeelSnack(context, 'Couldn’t finish that. Please try again.');
       }
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) setState(() => _busy = false);
     }
   }
+
+  Future<void> _sendNew(List<StickerRecord> waiting) => _runAction(() async {
+    if (waiting.length == 1) {
+      await sendToWhatsApp(context, ref, waiting.single, openSentScreen: false);
+    } else if (waiting.isNotEmpty) {
+      await sendWaitingStickers(
+        context,
+        ref,
+        ids: waiting.map((s) => s.id).toSet(),
+      );
+    }
+  });
+
+  Future<void> _openPack(PackEntry pack, List<StickerRecord> records) =>
+      _runAction(() async {
+        final action = await _showPackSheet(
+          context,
+          pack: pack,
+          stickers: records,
+          onSticker: (r) => showStickerDetail(context, ref, r),
+        );
+        if (!mounted || action == null) return;
+        switch (action) {
+          case _PackAction.addAgain:
+            await sendToWhatsApp(
+              context,
+              ref,
+              records.first,
+              again: true,
+              openSentScreen: false,
+            );
+          case _PackAction.rename:
+            final name = await choosePackName(context, current: pack.name);
+            if (!mounted || name == null || name == pack.name) return;
+            final library = ref.read(libraryProvider.notifier);
+            final store = await ref.read(packStoreProvider.future);
+            await store.renamePack(pack.identifier, name);
+            await library.reload();
+            if (mounted) {
+              showPeelSnack(
+                context,
+                Platform.isIOS
+                    ? 'Renamed in Peel. The copy already in WhatsApp keeps its name.'
+                    : 'Pack renamed.',
+              );
+            }
+          case _PackAction.delete:
+            final choice = await confirmDeletion(
+              context,
+              records.length,
+              pack: pack,
+            );
+            if (!mounted || choice == null) return;
+            await deleteWithUndo(
+              context,
+              ref,
+              records,
+              pack: pack,
+              keepStickers: choice == DeleteChoice.packOnly,
+            );
+        }
+      });
+
+  void _toggleSelection(String id) {
+    if (_busy) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (!_selected.add(id)) _selected.remove(id);
+    });
+  }
+
+  void _cancelSelection() => setState(_selected.clear);
+
+  Future<void> _sendSelected(List<StickerRecord> records) =>
+      _runAction(() async {
+        final sent = await sendSelection(context, ref, records);
+        if (mounted && sent) _cancelSelection();
+      });
+
+  Future<void> _deleteSelected(List<StickerRecord> records) =>
+      _runAction(() async {
+        final choice = await confirmDeletion(context, records.length);
+        if (!mounted || choice != DeleteChoice.stickers) return;
+        await deleteWithUndo(context, ref, records);
+        if (mounted) _cancelSelection();
+      });
 
   void _selectFilter(LibraryFilter filter) {
     if (!mounted || _filter == filter) return;
@@ -185,16 +284,29 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         crossAxisSpacing: _gap,
       ),
       itemCount: records.length,
-      itemBuilder: (context, index) {
-        final r = records[index];
-        return StickerTile(
-          key: ValueKey(r.id),
-          record: r,
-          showStatus: showStatus,
-          onTap: () => showStickerDetail(this.context, ref, r),
-        );
-      },
+      itemBuilder: (_, index) => _tile(records[index], showStatus: showStatus),
     ),
+  );
+
+  Widget _tile(
+    StickerRecord record, {
+    bool featured = false,
+    bool showStatus = false,
+  }) => StickerTile(
+    key: ValueKey(record.id),
+    record: record,
+    featured: featured,
+    showStatus: showStatus && !_selecting,
+    selected: _selecting ? _selected.contains(record.id) : null,
+    onLongPress: () => _toggleSelection(record.id),
+    onTap: () {
+      if (_busy) return;
+      if (_selecting) {
+        _toggleSelection(record.id);
+      } else {
+        showStickerDetail(context, ref, record);
+      }
+    },
   );
 
   static const _months = [
@@ -240,17 +352,20 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         ? all
         : all.where(_filter.includes).toList();
     final waiting = visible.where((r) => !r.sentToWhatsApp).toList();
+    final selected = _selecting
+        ? visible.where((r) => _selected.contains(r.id)).toList()
+        : const <StickerRecord>[];
     final mixed = waiting.isNotEmpty && waiting.length != visible.length;
     // Leave space to browse on short screens and at accessibility sizes.
     final inline =
         MediaQuery.sizeOf(context).height < 480 ||
         MediaQuery.textScalerOf(context).scale(16) > 24;
-    final pending = _viewingPacks || waiting.isEmpty
+    final pending = _selecting || _viewingPacks || waiting.isEmpty
         ? null
         : PendingStickersAction(
             waiting: waiting,
             showDot: mixed,
-            sending: _sending,
+            sending: _busy,
             send: () => _sendNew(waiting),
             // Above the stickers, it must not push them off the screen.
             compact: inline,
@@ -273,16 +388,24 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         (label: label, height: heights[i]),
     ];
 
-    return Scaffold(
-      bottomNavigationBar: LibraryActions(
-        pending: inline ? null : pending,
-        create: () => showCreateSheet(context, ref),
-      ),
+    final page = Scaffold(
+      bottomNavigationBar: _selecting
+          ? SelectionActions(
+              stickers: selected,
+              busy: _busy && ModalRoute.isCurrentOf(context) == true,
+              add: () => _sendSelected(selected),
+              delete: () => _deleteSelected(selected),
+            )
+          : LibraryActions(
+              pending: inline ? null : pending,
+              create: () => showCreateSheet(context, ref),
+            ),
       body: SafeArea(
         bottom: false,
         child: Column(
           children: [
-            if (MediaQuery.sizeOf(context).height > 450)
+            // Selection needs the space for its own header and actions.
+            if (!_selecting && MediaQuery.sizeOf(context).height > 450)
               const Padding(
                 padding: EdgeInsets.fromLTRB(
                   PeelSpace.gutter,
@@ -294,25 +417,35 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
               ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: PeelSpace.gutter),
-              child: LibraryTabs(
-                stickers: all.length,
-                packs: _packs.length,
-                viewingPacks: _viewingPacks,
-                filter: _filter,
-                onSwitch: _switchTab,
-                onFilter: counts.length < 2
-                    ? null
-                    : () async {
-                        final filter = await showLibraryFilters(
-                          context,
-                          counts,
-                          _filter,
-                        );
-                        if (filter != null) _selectFilter(filter);
-                      },
-              ),
+              child: _selecting
+                  ? SelectionHeader(
+                      count: selected.length,
+                      cancel: _cancelSelection,
+                      selectAll: _busy || selected.length == visible.length
+                          ? null
+                          : () => setState(
+                              () => _selected.addAll(visible.map((r) => r.id)),
+                            ),
+                    )
+                  : LibraryTabs(
+                      stickers: all.length,
+                      packs: _packs.length,
+                      viewingPacks: _viewingPacks,
+                      filter: _filter,
+                      onSwitch: _switchTab,
+                      onFilter: counts.length < 2
+                          ? null
+                          : () async {
+                              final filter = await showLibraryFilters(
+                                context,
+                                counts,
+                                _filter,
+                              );
+                              if (filter != null) _selectFilter(filter);
+                            },
+                    ),
             ),
-            if (!_viewingPacks && _filter != LibraryFilter.all)
+            if (!_selecting && !_viewingPacks && _filter != LibraryFilter.all)
               Align(
                 alignment: Alignment.centerLeft,
                 child: Padding(
@@ -349,26 +482,12 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                           ),
                         ),
                       if (_viewingPacks)
-                        PackShelf(
-                          packs: _packs,
-                          onOpen: (p, records) => showPackSheet(
-                            context,
-                            pack: p,
-                            stickers: records,
-                            onSticker: (r) =>
-                                showStickerDetail(context, ref, r),
-                          ),
-                        )
+                        PackShelf(packs: _packs, onOpen: _openPack)
                       else if (single)
                         SliverFillRemaining(
                           hasScrollBody: false,
                           child: Center(
-                            child: StickerTile(
-                              record: all.single,
-                              featured: true,
-                              onTap: () =>
-                                  showStickerDetail(context, ref, all.single),
-                            ),
+                            child: _tile(all.single, featured: true),
                           ),
                         )
                       else ...[
@@ -423,6 +542,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         ),
       ),
     );
+    return PopScope(
+      canPop: !_selecting,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped && _selecting) _cancelSelection();
+      },
+      child: page,
+    );
   }
 }
 
@@ -470,15 +596,30 @@ class _SectionLabel extends StatelessWidget {
   );
 }
 
-/// A pack's stickers in a bottom sheet.
-Future<void> showPackSheet(
+enum _PackAction { addAgain, rename, delete }
+
+/// Return the choice to the library so the next sheet opens on the
+/// library's own route, even if removing this pack empties the shelf.
+Future<_PackAction?> _showPackSheet(
   BuildContext context, {
   required PackEntry pack,
   required List<StickerRecord> stickers,
   required void Function(StickerRecord) onSticker,
 }) {
   final n = stickers.length;
-  return showPeelSheet<void>(
+  final isIOS = Theme.of(context).platform == TargetPlatform.iOS;
+  final status =
+      packNotice(pack, isIOS: isIOS) ??
+      (isIOS ? 'Sent to WhatsApp' : 'In WhatsApp');
+  ButtonStyle actionStyle(Color ink) => TextButton.styleFrom(
+    minimumSize: const Size.square(PeelSpace.minTouch),
+    foregroundColor: ink,
+    textStyle: PeelType.caption().copyWith(
+      fontSize: 15,
+      fontWeight: FontWeight.w700,
+    ),
+  );
+  return showPeelSheet<_PackAction>(
     context,
     (ctx) => ConstrainedBox(
       constraints: BoxConstraints(
@@ -486,24 +627,63 @@ Future<void> showPackSheet(
       ),
       child: PeelSheet(
         title: pack.name,
-        subtitle:
-            '$n sticker${n == 1 ? '' : 's'} · ${Platform.isIOS ? 'Sent to' : 'In'} WhatsApp',
-        child: GridView.count(
-          physics: const NeverScrollableScrollPhysics(),
-          shrinkWrap: true,
-          padding: const EdgeInsets.only(bottom: 8),
-          crossAxisCount: 3,
-          mainAxisSpacing: 14,
-          crossAxisSpacing: 14,
+        subtitle: '$n sticker${n == 1 ? '' : 's'} · $status',
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final r in stickers)
-              StickerTile(
-                record: r,
-                onTap: () {
-                  Navigator.of(ctx).pop();
-                  onSticker(r);
-                },
+            if (isIOS) ...[
+              const PeelNote(
+                text: 'WhatsApp keeps its own copy. Adding this pack again sends a new copy.',
               ),
+              const SizedBox(height: 12),
+            ],
+            SecondaryPillButton(
+              label: isIOS && pack.hasLocalChanges
+                  ? 'Send updated pack'
+                  : 'Add again to WhatsApp',
+              background: PeelPairs.mint.fill,
+              foreground: PeelPairs.mint.ink,
+              leading: const Icon(Icons.add_rounded, size: 20),
+              onPressed: () => Navigator.of(ctx).pop(_PackAction.addAgain),
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              alignment: WrapAlignment.spaceEvenly,
+              children: [
+                TextButton.icon(
+                  icon: const Icon(Icons.edit_outlined, size: 20),
+                  label: const Text('Rename pack'),
+                  style: actionStyle(PeelColors.ink),
+                  onPressed: () => Navigator.of(ctx).pop(_PackAction.rename),
+                ),
+                TextButton.icon(
+                  icon: const Icon(Icons.delete_outline_rounded, size: 20),
+                  label: const Text('Delete pack'),
+                  style: actionStyle(PeelColors.danger),
+                  onPressed: () => Navigator.of(ctx).pop(_PackAction.delete),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            GridView.count(
+              primary: false,
+              physics: const NeverScrollableScrollPhysics(),
+              shrinkWrap: true,
+              padding: const EdgeInsets.only(bottom: 8),
+              crossAxisCount: 3,
+              mainAxisSpacing: 14,
+              crossAxisSpacing: 14,
+              children: [
+                for (final r in stickers)
+                  StickerTile(
+                    record: r,
+                    onTap: () {
+                      Navigator.of(ctx).pop();
+                      onSticker(r);
+                    },
+                  ),
+              ],
+            ),
           ],
         ),
       ),
@@ -517,11 +697,17 @@ class StickerTile extends StatelessWidget {
     super.key,
     required this.record,
     required this.onTap,
+    this.onLongPress,
+    this.selected,
     this.featured = false,
     this.showStatus = false,
   });
   final StickerRecord record;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
+
+  /// Null outside multi-select. False is an unselected, selectable tile.
+  final bool? selected;
   final bool featured;
   final bool showStatus;
 
@@ -538,6 +724,9 @@ class StickerTile extends StatelessWidget {
         : Color.lerp(PeelColors.paper, PeelColors.surface, 0.72)!;
     final shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(featured ? 36 : 22),
+      side: selected == true
+          ? BorderSide(color: PeelColors.ink, width: 3)
+          : BorderSide.none,
     );
     final art = Stack(
       fit: StackFit.expand,
@@ -581,7 +770,29 @@ class StickerTile extends StatelessWidget {
               ),
             ),
           ),
-        if (showStatus && pending)
+        if (selected != null)
+          Positioned(
+            right: featured ? 16 : 6,
+            top: featured ? 16 : 6,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: selected! ? PeelColors.ink : PeelColors.surface,
+                shape: BoxShape.circle,
+                border: Border.all(color: PeelColors.ink, width: 2),
+              ),
+              child: SizedBox.square(
+                dimension: 20,
+                child: selected!
+                    ? Icon(
+                        Icons.check_rounded,
+                        size: 17,
+                        color: PeelColors.surface,
+                      )
+                    : null,
+              ),
+            ),
+          )
+        else if (showStatus && pending)
           Positioned(
             right: 7,
             top: 7,
@@ -602,6 +813,8 @@ class StickerTile extends StatelessWidget {
     );
     final tile = Semantics(
       button: true,
+      selected: selected,
+      onLongPressHint: onLongPress != null ? 'Select stickers' : null,
       child: PeelPress(
         child: Material(
           color: swatch,
@@ -610,7 +823,8 @@ class StickerTile extends StatelessWidget {
           child: InkWell(
             customBorder: shape,
             onTap: onTap,
-            child: featured
+            onLongPress: onLongPress,
+            child: featured && selected == null
                 ? Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -636,6 +850,8 @@ class StickerTile extends StatelessWidget {
                       ),
                     ],
                   )
+                : featured
+                ? SizedBox(height: preview, child: art)
                 : art,
           ),
         ),

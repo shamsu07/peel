@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
-import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/foundation.dart'
+    show ValueListenable, precisionErrorTolerance;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -243,27 +244,15 @@ class _DateScrubberState extends State<DateScrubber>
         p.pixels >= start - 1;
   }
 
-  /// Read about a third of the way into the visible stickers. This stops
-  /// a sliver of the previous section from taking over the date label.
-  double get _readingInset =>
-      math.max(
-        0,
-        widget.controller.position.viewportDimension - widget.bottomPadding,
-      ) /
-      3;
-
+  /// Match the heading at the viewport's top edge, even when several
+  /// short sections share the final screen.
   String _sectionAt(double offset, double start) {
-    if (widget.sections.isEmpty) return '';
-    if (offset <= start + 1) return widget.sections.first.label;
-    if (offset >= widget.controller.position.maxScrollExtent - 1) {
-      return widget.sections.last.label;
-    }
     var top = start;
     for (final s in widget.sections) {
-      if (offset + _readingInset < top + s.height - 1) return s.label;
+      if (offset < top + s.height - precisionErrorTolerance) return s.label;
       top += s.height;
     }
-    return widget.sections.last.label;
+    return widget.sections.lastOrNull?.label ?? '';
   }
 
   void _jumpToSection(int index) {
@@ -339,7 +328,10 @@ class _DateScrubberState extends State<DateScrubber>
         ? null
         : _sectionAt(widget.controller.position.pixels, range.$1);
     final index = widget.sections.indexWhere((s) => s.label == label);
-    final hasNext = index >= 0 && index < widget.sections.length - 1;
+    final hasNext =
+        index >= 0 &&
+        index < widget.sections.length - 1 &&
+        widget.controller.position.extentAfter > 0;
     return IgnorePointer(
       ignoring: !shown,
       child: AnimatedOpacity(
@@ -352,19 +344,15 @@ class _DateScrubberState extends State<DateScrubber>
             final railHeight = math.min(box.maxHeight, 380.0);
             if (railHeight < 48) return const SizedBox.shrink();
             final ticks = math.max(2, (railHeight / _tickGap).floor() + 1);
-            // Ticks where a new date begins, drawn a little brighter.
+            // Longer ticks mark the date boundaries the rail can reach.
             final starts = <int>{};
             if (range != null) {
               final (start, end) = range;
               var top = start;
               for (final s in widget.sections) {
-                final f = end > start
-                    ? ((top - start - _readingInset) / (end - start)).clamp(
-                        0.0,
-                        1.0,
-                      )
-                    : 0.0;
-                starts.add((f * (ticks - 1)).round());
+                if (end <= start || top > end) break;
+                final f = (top - start) / (end - start);
+                starts.add((f * (ticks - 1)).ceil());
                 top += s.height;
               }
             }
@@ -386,7 +374,9 @@ class _DateScrubberState extends State<DateScrubber>
                           right: 0,
                           top: -14,
                           bottom: -14,
-                          width: 22 + (_TicksPainter.peak - 10) * lift,
+                          width:
+                              PeelSpace.gutter +
+                              (_TicksPainter.peak - 10) * lift,
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(17),
                             child: BackdropFilter(
@@ -488,7 +478,7 @@ class _DateScrubberState extends State<DateScrubber>
                               right: 0,
                               top: 0,
                               bottom: 0,
-                              width: 24,
+                              width: PeelSpace.gutter,
                               child: Listener(
                                 behavior: HitTestBehavior.opaque,
                                 onPointerDown: (e) => _down(

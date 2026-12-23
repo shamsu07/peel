@@ -37,10 +37,13 @@ class VideoEditorScreen extends ConsumerStatefulWidget {
 
 class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
   VideoPlayerController? _player;
+  late final VideoDraft? _initial;
+  late final VideoDraftNotifier _drafts;
 
   /// Plays "Your sound" in step with the preview.
   final _voice = AudioPlayer();
-  String? _voicePath;
+  (String, int, int)? _voiceClip;
+  int _voiceRequest = 0;
   bool _wasPlaying = false;
 
   /// Silences the preview only; the sticker keeps its sound.
@@ -56,8 +59,14 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
   @override
   void initState() {
     super.initState();
-    final d = ref.read(videoDraftProvider);
+    _drafts = ref.read(videoDraftProvider.notifier);
+    final d = _initial = ref.read(videoDraftProvider);
     if (d == null) return;
+    if (d.caption != null) {
+      Caption.ensureFontsLoaded().then((_) {
+        if (mounted) setState(() {});
+      });
+    }
     final player = VideoPlayerController.file(File(d.path));
     _player = player;
     _initializePlayer(player);
@@ -103,7 +112,7 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
     if (sound == null) return true;
     return !_voice.playing ||
         _voice.processingState == ProcessingState.completed ||
-        _voice.position.inMilliseconds >= sound.startMs + d.soundMs - 40;
+        _voice.position.inMilliseconds >= d.soundMs - 40;
   }
 
   void _onTick() {
@@ -115,7 +124,7 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
         d.soundMode == VideoSoundMode.replace &&
         d.newSound != null &&
         _voice.playing &&
-        _voice.position.inMilliseconds >= d.newSound!.startMs + d.soundMs) {
+        _voice.position.inMilliseconds >= d.soundMs) {
       _voice.pause();
     }
     if ((p.value.isPlaying || p.value.isCompleted) && _loop(p)) {
@@ -170,6 +179,7 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
   /// Starts "Your sound" at the point that matches the preview (or stops it
   /// when another sound option is chosen).
   Future<void> _restartVoice({bool fromStart = false}) async {
+    final request = ++_voiceRequest;
     final d = ref.read(videoDraftProvider);
     final p = _player;
     final sound = d?.soundMode == VideoSoundMode.replace ? d?.newSound : null;
@@ -179,21 +189,33 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
       return;
     }
     try {
-      if (_voicePath != path) {
-        _voicePath = path;
+      // Bound playback in the audio player. Polling the video clock alone
+      // can play past a short selection, especially during a seek.
+      await _voice.pause();
+      if (!mounted || request != _voiceRequest) return;
+      final clip = (path, sound.startMs, d.soundMs);
+      if (_voiceClip != clip) {
+        _voiceClip = null;
         await _voice.setFilePath(path);
+        if (!mounted || request != _voiceRequest) return;
+        await _voice.setClip(
+          start: Duration(milliseconds: sound.startMs),
+          end: Duration(milliseconds: sound.startMs + d.soundMs),
+        );
+        if (!mounted || request != _voiceRequest) return;
+        _voiceClip = clip;
       }
       var offset = fromStart
           ? 0
           : math.max(0, p.value.position.inMilliseconds - d.startMs);
       if (offset >= d.lengthMs) offset = 0;
-      // Pause first: after the sound has finished once, play() alone does
-      // nothing.
-      await _voice.pause();
-      await _voice.seek(Duration(milliseconds: sound.startMs + offset));
-      if (p.value.isPlaying) _voice.play();
+      if (offset >= d.soundMs) return;
+      await _voice.seek(Duration(milliseconds: offset));
+      if (mounted && request == _voiceRequest && p.value.isPlaying) {
+        _voice.play();
+      }
     } catch (_) {
-      _voicePath = null;
+      if (request == _voiceRequest) _voiceClip = null;
     }
   }
 
@@ -213,6 +235,7 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
     _player?.removeListener(_onTick);
     _player?.dispose();
     _voice.dispose();
+    Future.microtask(_drafts.clear);
     super.dispose();
   }
 
@@ -282,13 +305,13 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
     if (mounted) await _player?.play();
   }
 
-  Future<void> _save() async {
+  Future<void> _save({bool asCopy = false}) async {
     if (_saving) return;
     _saving = true;
     try {
       await _player?.pause();
       await _voice.pause();
-      if (mounted) await context.push(Routes.making);
+      if (mounted) await context.push(Routes.making, extra: asCopy);
     } finally {
       _saving = false;
     }
@@ -320,17 +343,29 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
         ? VideoSoundMode.mute
         : d.soundMode;
     final centred = d.crop == centeredCrop(d.info);
+    final editing = d.editing != null;
     return EditorScaffold(
-      title: 'Video sticker',
-      action: 'Save sticker',
+      title: editing ? 'Edit video sticker' : 'Video sticker',
+      action: editing ? 'Save changes' : 'Save sticker',
       onCommit: _save,
+      onSaveCopy: editing ? () => _save(asCopy: true) : null,
+      discardTitle: editing ? 'Discard changes?' : 'Discard this sticker?',
       dirty:
-          !centred ||
-          d.caption != null ||
-          d.newSound != null ||
-          d.startMs != 0 ||
-          d.lengthMs != math.min(d.info.durationMs, _maxMs) ||
-          (original && mode != VideoSoundMode.original),
+          d.recovered ||
+          (editing
+              ? d.crop != _initial?.crop ||
+                    d.caption != _initial?.caption ||
+                    d.newSound != _initial?.newSound ||
+                    d.startMs != _initial?.startMs ||
+                    d.lengthMs != _initial?.lengthMs ||
+                    d.soundMode != _initial?.soundMode ||
+                    d.fitToSound != _initial?.fitToSound
+              : !centred ||
+                    d.caption != null ||
+                    d.newSound != null ||
+                    d.startMs != 0 ||
+                    d.lengthMs != math.min(d.info.durationMs, _maxMs) ||
+                    (original && mode != VideoSoundMode.original)),
       body: (context, box) {
         final side = math.min(
           box.maxWidth,
@@ -351,7 +386,9 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
             ),
             const SizedBox(height: 10),
             Text(
-              'Pinch to zoom · Drag to move',
+              editing
+                  ? 'Pinch to zoom · Drag to move within the saved clip'
+                  : 'Pinch to zoom · Drag to move',
               style: PeelType.caption(),
               textAlign: TextAlign.center,
             ),

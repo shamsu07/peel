@@ -65,6 +65,22 @@ void main() {
     expect(d.lengthMs, VideoDraft.minClipMs);
   });
 
+  test('with fitting off a short sound never plays past its selected end', () {
+    final d = draft().copyWith(
+      soundMode: VideoSoundMode.replace,
+      newSound: const StickerSound(
+        origin: SoundOrigin.file,
+        startMs: 3200,
+        durationMs: 1000,
+      ),
+      fitToSound: false,
+    );
+    expect(d.lengthMs, 6000);
+    expect(d.soundMs, 1000);
+    expect(d.sound!.startMs + d.sound!.durationMs, 4200);
+    expect(d.clipLoopsUnderSound, isFalse);
+  });
+
   test('with fitting off, the sound is cut to the clip', () {
     final d = withSound(draft(), 9000).copyWith(fitToSound: false);
     expect(d.lengthMs, 6000);

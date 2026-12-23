@@ -7,11 +7,20 @@ import 'package:google_fonts/google_fonts.dart';
 import 'app.dart';
 import 'app_state.dart';
 import 'core/appearance.dart';
+import 'core/error_log.dart';
 import 'features/export/sound_note.dart';
 import 'features/launch/peel_launch.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  FlutterError.onError = (details) {
+    FlutterError.presentError(details);
+    ErrorLog.record('Flutter', details.exception.runtimeType, details.stack);
+  };
+  WidgetsBinding.instance.platformDispatcher.onError = (error, stack) {
+    ErrorLog.record('Unhandled', error.runtimeType, stack);
+    return true;
+  };
   // A sticker app shows many small images: keep the cache modest so the
   // app stays light on 2–3 GB phones.
   PaintingBinding.instance.imageCache

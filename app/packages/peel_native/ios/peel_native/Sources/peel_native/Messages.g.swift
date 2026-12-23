@@ -424,6 +424,9 @@ struct HandoffJob: Hashable, CustomStringConvertible {
   var crop: SquareCrop? = nil
   var audioPath: String? = nil
   var audioStartMs: Int64
+  /// Selected replacement audio only. Never extend this to fill the video.
+  /// Zero for original and muted clips.
+  var audioDurationMs: Int64
   /// Video stickers: a square PNG drawn over every frame (the sticker's
   /// white edge, text and corners), so the MP4 looks like the sticker.
   var overlayPath: String? = nil
@@ -440,7 +443,8 @@ struct HandoffJob: Hashable, CustomStringConvertible {
     let crop: SquareCrop? = nilOrValue(pigeonVar_list[6])
     let audioPath: String? = nilOrValue(pigeonVar_list[7])
     let audioStartMs = pigeonVar_list[8] as! Int64
-    let overlayPath: String? = nilOrValue(pigeonVar_list[9])
+    let audioDurationMs = pigeonVar_list[9] as! Int64
+    let overlayPath: String? = nilOrValue(pigeonVar_list[10])
 
     return HandoffJob(
       outPath: outPath,
@@ -452,6 +456,7 @@ struct HandoffJob: Hashable, CustomStringConvertible {
       crop: crop,
       audioPath: audioPath,
       audioStartMs: audioStartMs,
+      audioDurationMs: audioDurationMs,
       overlayPath: overlayPath
     )
   }
@@ -466,6 +471,7 @@ struct HandoffJob: Hashable, CustomStringConvertible {
       crop,
       audioPath,
       audioStartMs,
+      audioDurationMs,
       overlayPath,
     ]
   }
@@ -473,7 +479,7 @@ struct HandoffJob: Hashable, CustomStringConvertible {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return MessagesPigeonInternal.deepEquals(lhs.outPath, rhs.outPath) && MessagesPigeonInternal.deepEquals(lhs.durationMs, rhs.durationMs) && MessagesPigeonInternal.deepEquals(lhs.audioMode, rhs.audioMode) && MessagesPigeonInternal.deepEquals(lhs.imagePath, rhs.imagePath) && MessagesPigeonInternal.deepEquals(lhs.videoPath, rhs.videoPath) && MessagesPigeonInternal.deepEquals(lhs.videoStartMs, rhs.videoStartMs) && MessagesPigeonInternal.deepEquals(lhs.crop, rhs.crop) && MessagesPigeonInternal.deepEquals(lhs.audioPath, rhs.audioPath) && MessagesPigeonInternal.deepEquals(lhs.audioStartMs, rhs.audioStartMs) && MessagesPigeonInternal.deepEquals(lhs.overlayPath, rhs.overlayPath)
+    return MessagesPigeonInternal.deepEquals(lhs.outPath, rhs.outPath) && MessagesPigeonInternal.deepEquals(lhs.durationMs, rhs.durationMs) && MessagesPigeonInternal.deepEquals(lhs.audioMode, rhs.audioMode) && MessagesPigeonInternal.deepEquals(lhs.imagePath, rhs.imagePath) && MessagesPigeonInternal.deepEquals(lhs.videoPath, rhs.videoPath) && MessagesPigeonInternal.deepEquals(lhs.videoStartMs, rhs.videoStartMs) && MessagesPigeonInternal.deepEquals(lhs.crop, rhs.crop) && MessagesPigeonInternal.deepEquals(lhs.audioPath, rhs.audioPath) && MessagesPigeonInternal.deepEquals(lhs.audioStartMs, rhs.audioStartMs) && MessagesPigeonInternal.deepEquals(lhs.audioDurationMs, rhs.audioDurationMs) && MessagesPigeonInternal.deepEquals(lhs.overlayPath, rhs.overlayPath)
   }
 
   func hash(into hasher: inout Hasher) {
@@ -487,11 +493,12 @@ struct HandoffJob: Hashable, CustomStringConvertible {
     MessagesPigeonInternal.deepHash(value: crop, hasher: &hasher)
     MessagesPigeonInternal.deepHash(value: audioPath, hasher: &hasher)
     MessagesPigeonInternal.deepHash(value: audioStartMs, hasher: &hasher)
+    MessagesPigeonInternal.deepHash(value: audioDurationMs, hasher: &hasher)
     MessagesPigeonInternal.deepHash(value: overlayPath, hasher: &hasher)
   }
 
   public var description: String {
-    return "HandoffJob(outPath: \(String(describing: outPath)), durationMs: \(String(describing: durationMs)), audioMode: \(String(describing: audioMode)), imagePath: \(String(describing: imagePath)), videoPath: \(String(describing: videoPath)), videoStartMs: \(String(describing: videoStartMs)), crop: \(String(describing: crop)), audioPath: \(String(describing: audioPath)), audioStartMs: \(String(describing: audioStartMs)), overlayPath: \(String(describing: overlayPath)))"
+    return "HandoffJob(outPath: \(String(describing: outPath)), durationMs: \(String(describing: durationMs)), audioMode: \(String(describing: audioMode)), imagePath: \(String(describing: imagePath)), videoPath: \(String(describing: videoPath)), videoStartMs: \(String(describing: videoStartMs)), crop: \(String(describing: crop)), audioPath: \(String(describing: audioPath)), audioStartMs: \(String(describing: audioStartMs)), audioDurationMs: \(String(describing: audioDurationMs)), overlayPath: \(String(describing: overlayPath)))"
   }
 }
 

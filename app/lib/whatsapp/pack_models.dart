@@ -1,3 +1,4 @@
+import '../core/storage.dart';
 import '../sticker_engine/sticker_check.dart';
 
 /// One sticker inside a pack, as stored in packs.json.
@@ -14,10 +15,12 @@ class StickerEntry {
   });
 
   factory StickerEntry.fromJson(Map<String, Object?> json) => StickerEntry(
-    imageFile: json['image_file']! as String,
-    emojis: (json['emojis']! as List).cast<String>(),
+    imageFile: localName(json['image_file']! as String),
+    emojis: (json['emojis']! as List).cast<String>().toList(),
     accessibilityText: (json['accessibility_text'] as String?) ?? '',
-    soundFile: json['sound_file'] as String?,
+    soundFile: json['sound_file'] == null
+        ? null
+        : localName(json['sound_file']! as String),
     bonus: (json['bonus'] as bool?) ?? false,
   );
 
@@ -52,21 +55,25 @@ class PackEntry {
     required this.imageDataVersion,
     required this.stickers,
     this.inWhatsApp = false,
-  });
+    this.hasLocalChanges = false,
+    bool? everSent,
+  }) : everSent = everSent ?? inWhatsApp;
 
   factory PackEntry.fromJson(Map<String, Object?> json) => PackEntry(
-    identifier: json['identifier']! as String,
+    identifier: localName(json['identifier']! as String),
     name: json['name']! as String,
     publisher: json['publisher']! as String,
     kind: (json['animated_sticker_pack']! as bool)
         ? StickerKind.moving
         : StickerKind.still,
-    trayImageFile: json['tray_image_file']! as String,
+    trayImageFile: localName(json['tray_image_file']! as String),
     imageDataVersion: int.parse(json['image_data_version']! as String),
     stickers: [
       for (final s in json['stickers']! as List)
         StickerEntry.fromJson((s as Map).cast<String, Object?>()),
     ],
+    everSent: json['ever_sent'] as bool?,
+    hasLocalChanges: json['local_changes'] as bool? ?? false,
     // Older iPhone "batch" packs (…_b1) were only ever made by sending.
     inWhatsApp:
         (json['in_whatsapp'] as bool?) ??
@@ -85,6 +92,11 @@ class PackEntry {
 
   /// True once WhatsApp has accepted this pack.
   final bool inWhatsApp;
+  final bool everSent;
+
+  /// True when an older copy was handed off, but this revision wasn't.
+  /// On iPhone only a new handoff can deliver local changes.
+  final bool hasLocalChanges;
 
   bool get animated => kind == StickerKind.moving;
 
@@ -99,6 +111,7 @@ class PackEntry {
     int? imageDataVersion,
     List<StickerEntry>? stickers,
     bool? inWhatsApp,
+    bool? hasLocalChanges,
   }) => PackEntry(
     identifier: identifier,
     name: name ?? this.name,
@@ -108,6 +121,8 @@ class PackEntry {
     imageDataVersion: imageDataVersion ?? this.imageDataVersion,
     stickers: stickers ?? this.stickers,
     inWhatsApp: inWhatsApp ?? this.inWhatsApp,
+    everSent: everSent || inWhatsApp == true,
+    hasLocalChanges: hasLocalChanges ?? this.hasLocalChanges,
   );
 
   Map<String, Object?> toJson() => {
@@ -119,6 +134,8 @@ class PackEntry {
     'image_data_version': '$imageDataVersion',
     'stickers': [for (final s in stickers) s.toJson()],
     'in_whatsapp': inWhatsApp,
+    'ever_sent': everSent,
+    if (hasLocalChanges) 'local_changes': true,
   };
 }
 
@@ -136,6 +153,12 @@ class PackManifest {
     ],
     androidPlayStoreLink: (json['android_play_store_link'] as String?) ?? '',
     iosAppStoreLink: (json['ios_app_store_link'] as String?) ?? '',
+  );
+
+  PackManifest withPacks(Iterable<PackEntry> entries) => PackManifest(
+    packs: entries.toList(),
+    androidPlayStoreLink: androidPlayStoreLink,
+    iosAppStoreLink: iosAppStoreLink,
   );
 
   static const empty = PackManifest(packs: []);

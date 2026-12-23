@@ -561,7 +561,7 @@ class _ReadyPillState extends State<ReadyPill> {
                               Icon(
                                 Icons.check_rounded,
                                 size: 16,
-                                color: pair.ink,
+                                color: PeelColors.dark ? pair.fill : pair.ink,
                               ),
                               const SizedBox(width: 8),
                               Expanded(

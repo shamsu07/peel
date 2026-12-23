@@ -10,6 +10,7 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/peel_segmented.dart';
 import '../../core/widgets/pill_buttons.dart';
+import '../../create/draft_recovery.dart';
 import '../../create/drafts.dart';
 import '../../sticker_engine/caption.dart';
 import '../../sticker_engine/composer.dart';
@@ -31,11 +32,14 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
   late final Caption? _initial;
   static const _maxLength = 40;
   late final TextEditingController _text;
+  late final DraftArchive _archive;
+  bool _previewing = false;
   Uint8List? _videoFrame;
 
   @override
   void initState() {
     super.initState();
+    _archive = ref.read(draftArchiveProvider);
     _initial = widget.forVideo
         ? ref.read(videoDraftProvider)?.caption
         : ref.read(photoDraftProvider)?.composition.caption;
@@ -67,13 +71,23 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
 
   @override
   void dispose() {
+    // Back/discard must undo any typing that was checkpointed before Done.
+    if (_previewing) {
+      _archive.previewCaption(_initial);
+      _archive.flush();
+    }
     _text.dispose();
     super.dispose();
   }
 
-  void _set(Caption c) => setState(() => _caption = c);
+  void _set(Caption c) {
+    setState(() => _caption = c);
+    _previewing = true;
+    _archive.previewCaption(c.isEmpty ? null : c);
+  }
 
   void _done({bool remove = false}) {
+    _previewing = false;
     final caption = remove || _caption.isEmpty ? null : _caption;
     if (widget.forVideo) {
       ref

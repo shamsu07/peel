@@ -94,6 +94,7 @@ class HandoffJob {
     this.crop,
     this.audioPath,
     this.audioStartMs = 0,
+    required this.audioDurationMs,
     this.overlayPath,
   });
 
@@ -113,6 +114,10 @@ class HandoffJob {
 
   String? audioPath;
   int audioStartMs;
+
+  /// Selected replacement audio only. Never extend this to fill the video.
+  /// Zero for original and muted clips.
+  int audioDurationMs;
 
   /// Video stickers: a square PNG drawn over every frame (the sticker's
   /// white edge, text and corners), so the MP4 looks like the sticker.

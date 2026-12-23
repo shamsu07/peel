@@ -51,7 +51,7 @@ class PeelSegmented<T> extends StatelessWidget {
             final stack = constraints.maxWidth / options.length < size * 4.9;
             final thumb = DecoratedBox(
               decoration: ShapeDecoration(
-                color: PeelColors.white,
+                color: PeelColors.dark ? PeelColors.ink : PeelColors.surface,
                 shadows: const [
                   BoxShadow(
                     color: Color(0x22111113),
@@ -60,7 +60,7 @@ class PeelSegmented<T> extends StatelessWidget {
                   ),
                 ],
                 shape: RoundedSuperellipseBorder(
-                  side: const BorderSide(color: Color(0x33111113)),
+                  side: BorderSide(color: PeelColors.muted),
                   borderRadius: BorderRadius.circular(PeelRadii.segment),
                 ),
               ),

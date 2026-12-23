@@ -187,9 +187,10 @@ object HandoffExporter {
         )
         val audioPath = job.audioPath
         if (job.audioMode == "replace" && audioPath != null) {
+            require(job.audioStartMs >= 0 && job.audioDurationMs > 0) { "Invalid sound selection" }
             val clip = MediaItem.ClippingConfiguration.Builder()
                 .setStartPositionMs(job.audioStartMs)
-                .setEndPositionMs(job.audioStartMs + job.durationMs)
+                .setEndPositionMs(job.audioStartMs + minOf(job.audioDurationMs, job.durationMs))
                 .build()
             val audio = MediaItem.Builder()
                 .setUri(Uri.fromFile(File(audioPath)))
