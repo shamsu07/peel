@@ -96,6 +96,12 @@ class _Store extends Fake implements LibraryStore {
 
 class _Exporter extends Fake implements WhatsAppExporter {
   String? resent;
+  PackEntry? previousPack;
+  void Function()? onResend;
+  @override
+  Future<PackEntry?> packOf(StickerRecord record) async =>
+      previousPack?.identifier == record.packIdentifier ? previousPack : null;
+
   List<String>? sent;
   String? destination;
   List<PackEntry> candidates = const [];
@@ -106,6 +112,7 @@ class _Exporter extends Fake implements WhatsAppExporter {
   @override
   Future<SendResult> resend(StickerRecord record) async {
     resent = record.packIdentifier;
+    onResend?.call();
     return const SendResult(SendOutcome.sent);
   }
 
@@ -252,6 +259,58 @@ void main() {
     expect(exporter.resent, pack.identifier);
     expect(find.byType(TextField), findsNothing);
   });
+
+  for (final wholePack in [true, false]) {
+    testWidgets(
+      'waiting list only restores a whole removed pack (whole = $wholePack)',
+      (tester) async {
+        final pack = _pack.copyWith(
+          inWhatsApp: false,
+          stickers: [
+            for (var i = 1; i <= 2; i++)
+              StickerEntry(imageFile: '$i.webp', emojis: const []),
+          ],
+        );
+        final records = [
+          for (var i = 1; i <= 2; i++)
+            _sticker(i)
+                .copyWith(packIdentifier: pack.identifier, packFile: '$i.webp'),
+        ];
+        final exporter = _Exporter()
+          ..previousPack = pack
+          ..onResend = () {
+            for (var i = 0; i < records.length; i++) {
+              records[i] = records[i].copyWith(sentToWhatsApp: true);
+            }
+          };
+        await _pump(
+          tester,
+          const HomeScreen(),
+          records,
+          exporter: exporter,
+          packs: [pack],
+          scale: 1,
+        );
+        await tap(tester, 'Add to WhatsApp');
+        if (!wholePack) {
+          final stickers = find.descendant(
+            of: find.byType(BottomSheet),
+            matching: find.byType(StickerImage),
+          );
+          await tester.tap(stickers.last);
+          await tester.pumpAndSettle();
+        }
+        await tap(tester, wholePack ? 'Add 2 to a pack' : 'Add 1 to a pack');
+        expect(exporter.resent, wholePack ? pack.identifier : null);
+        expect(exporter.sent, isNull);
+        expect(
+          find.byType(TextField),
+          wholePack ? findsNothing : findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('iPhone distinguishes a local pack edit from a sent revision', (
     tester,
