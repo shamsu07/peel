@@ -1,5 +1,4 @@
 import 'dart:io';
-import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -7,8 +6,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../app_state.dart';
 import '../../core/design/tokens.dart';
-import '../../core/design/whatsapp_colors.dart';
 import '../../core/design/typography.dart';
+import '../../core/design/whatsapp_colors.dart';
 import '../../core/routing/routes.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/pill_buttons.dart';
@@ -18,7 +17,7 @@ import 'export_layout.dart';
 import 'sticker_actions.dart';
 import 'sticker_image.dart';
 
-/// "It’s in WhatsApp." (canvas: Sent).
+/// iOS only reports a handoff. Android can confirm the add.
 class SentScreen extends ConsumerStatefulWidget {
   const SentScreen({super.key, required this.id});
 
@@ -28,12 +27,7 @@ class SentScreen extends ConsumerStatefulWidget {
   ConsumerState<SentScreen> createState() => _SentScreenState();
 }
 
-class _SentScreenState extends ConsumerState<SentScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _slap = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 430),
-  );
+class _SentScreenState extends ConsumerState<SentScreen> {
   WhatsAppStatus? _status;
   String? _packName;
 
@@ -51,16 +45,6 @@ class _SentScreenState extends ConsumerState<SentScreen>
     if (mounted && pack != null) setState(() => _packName = pack.name);
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _slap.value = 1;
-    } else if (_slap.value == 0) {
-      _slap.forward();
-    }
-  }
-
   Future<void> _checkBusiness() async {
     if (!Platform.isAndroid) return;
     final record = findSticker(ref, widget.id);
@@ -70,12 +54,6 @@ class _SentScreenState extends ConsumerState<SentScreen>
           .status(identifier: record?.packIdentifier);
       if (mounted) setState(() => _status = status);
     } catch (_) {}
-  }
-
-  @override
-  void dispose() {
-    _slap.dispose();
-    super.dispose();
   }
 
   @override
@@ -95,85 +73,42 @@ class _SentScreenState extends ConsumerState<SentScreen>
         status.businessInstalled &&
         status.businessHasPack == false;
 
-    final compact = MediaQuery.sizeOf(context).height < 700;
-    final handoff = Platform.isIOS;
+    final handoff = Theme.of(context).platform == TargetPlatform.iOS;
     // Leave the labels intact before stacking the secondary actions.
     final scale = MediaQuery.textScalerOf(context).scale(15) / 15;
     final iconsFit =
         MediaQuery.sizeOf(context).width - 2 * PeelSpace.gutter >=
         114 + 224 * scale;
     return ExportLayout(
-      heading: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          PeelHeader(
-            close: true,
-            onBack: () => context.go(Routes.home),
-            trailing: PeelChip(
-              label: handoff ? 'Sent' : 'Added',
-              pair: PeelPairs.mint,
-              icon: Icons.check_rounded,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Semantics(
-            header: true,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text.rich(
-                TextSpan(
-                  // iOS reports a handoff, never a confirmed add.
-                  text: handoff ? 'Sent to\n' : 'It’s in\n',
-                  children: [
-                    TextSpan(
-                      text: 'WhatsApp',
-                      style: TextStyle(
-                        color: PeelColors.dark
-                            ? WhatsAppColors.green
-                            : WhatsAppColors.teal,
-                      ),
-                    ),
-                    const TextSpan(text: '.'),
-                  ],
+      heading: PeelHeader(close: true, onBack: () => context.go(Routes.home)),
+      content: ExportResult(
+        sticker: (size) => StickerImage(record, size: size, animate: true),
+        animate: true,
+        frame: (sticker) => _ChatPreview(child: sticker),
+        title: handoff ? 'Sent to WhatsApp' : 'Added to WhatsApp',
+        detail: Text.rich(
+          TextSpan(
+            text: handoff ? 'Save ' : 'Find ',
+            children: [
+              TextSpan(
+                text: packName,
+                style: TextStyle(
+                  color: PeelColors.ink,
+                  fontWeight: FontWeight.w700,
                 ),
-                style: PeelType.title(size: compact ? 40 : 54),
               ),
-            ),
+              TextSpan(
+                text: handoff ? ' in WhatsApp.' : ' in the sticker tray.',
+              ),
+            ],
           ),
-        ],
+          textAlign: TextAlign.center,
+          style: PeelType.body(),
+        ),
       ),
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+      actions: Column(
         children: [
-          _ChatScene(
-            slap: _slap,
-            sticker: StickerImage(
-              record,
-              size: compact ? 84 : 144,
-              animate: true,
-            ),
-          ),
-          SizedBox(height: compact ? 12 : 18),
-          Text.rich(
-            TextSpan(
-              text: handoff
-                  ? 'After saving the pack, open the sticker tray in any chat and look for '
-                  : 'Open the sticker tray in any chat and look for ',
-              children: [
-                TextSpan(
-                  text: packName,
-                  style: TextStyle(
-                    color: PeelColors.ink,
-                    fontWeight: FontWeight.w700,
-                  ),
-                ),
-                const TextSpan(text: '.'),
-              ],
-            ),
-            style: PeelType.body().copyWith(fontSize: 16),
-          ),
           if (offerBusiness) ...[
-            const SizedBox(height: 14),
             SecondaryPillButton(
               label: 'Add to WhatsApp Business',
               leading: const Icon(Icons.add_rounded, size: 20),
@@ -185,25 +120,26 @@ class _SentScreenState extends ConsumerState<SentScreen>
                 again: true,
               ),
             ),
+            const SizedBox(height: 10),
           ],
+          ExportActionPair(
+            equalWidths: true,
+            first: SecondaryPillButton(
+              label: 'Open WhatsApp',
+              leading: iconsFit
+                  ? const Icon(Icons.open_in_new_rounded, size: 18)
+                  : null,
+              onPressed: () => openWhatsApp(context, ref),
+            ),
+            second: SecondaryPillButton(
+              label: 'Make another',
+              leading: iconsFit
+                  ? const Icon(Icons.add_rounded, size: 18)
+                  : null,
+              onPressed: () => context.go(Routes.homeNewSticker),
+            ),
+          ),
         ],
-      ),
-      actions: ExportActionPair(
-        equalWidths: true,
-        first: SecondaryPillButton(
-          label: 'Open WhatsApp',
-          leading: iconsFit
-              ? const Icon(Icons.open_in_new_rounded, size: 18)
-              : null,
-          background: WhatsAppColors.green,
-          foreground: WhatsAppColors.onGreen,
-          onPressed: () => openWhatsApp(context, ref),
-        ),
-        second: SecondaryPillButton(
-          label: 'Make another',
-          leading: iconsFit ? const Icon(Icons.add_rounded, size: 18) : null,
-          onPressed: () => context.go(Routes.homeNewSticker),
-        ),
       ),
       primary: PrimaryPillButton(
         label: 'Done',
@@ -213,91 +149,36 @@ class _SentScreenState extends ConsumerState<SentScreen>
   }
 }
 
-/// A chat illustration, without fake controls or a contact name that
-/// could make it look as though Peel actually messaged someone.
-class _ChatScene extends StatelessWidget {
-  const _ChatScene({required this.slap, required this.sticker});
+/// Show the sticker against a chat background without implying that a
+/// message was sent. Keep the pattern faint, including in dark mode.
+class _ChatPreview extends StatelessWidget {
+  const _ChatPreview({required this.child});
 
-  final Animation<double> slap;
-  final Widget sticker;
+  final Widget child;
 
   @override
   Widget build(BuildContext context) {
-    final dark = PeelColors.dark;
-    return ExcludeSemantics(
-      child: Container(
-        clipBehavior: Clip.antiAlias,
-        decoration: ShapeDecoration(
-          color: dark ? const Color(0xFF0B141A) : WhatsAppColors.wallpaper,
-          shape: RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.circular(PeelRadii.card),
-          ),
-          shadows: PeelShadows.card,
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: ShapeDecoration(
+        color: PeelColors.dark
+            ? const Color(0xFF0B141A)
+            : WhatsAppColors.wallpaper,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(PeelRadii.card),
         ),
-        child: CustomPaint(
-          painter: _DoodlePainter(dark),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: dark ? const Color(0xFF202C33) : PeelColors.white,
-                      borderRadius: const BorderRadius.only(
-                        topLeft: Radius.circular(3),
-                        topRight: Radius.circular(16),
-                        bottomLeft: Radius.circular(16),
-                        bottomRight: Radius.circular(16),
-                      ),
-                    ),
-                    child: Text(
-                      'Got a sticker for that?',
-                      style: PeelType.body(color: PeelColors.ink)
-                          .copyWith(fontSize: 15),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: AnimatedBuilder(
-                    animation: slap,
-                    builder: (context, child) {
-                      final t = Curves.easeOutBack.transform(slap.value);
-                      return Opacity(
-                        opacity: slap.value,
-                        child: Transform.translate(
-                          offset: Offset(0, -24 * (1 - t)),
-                          child: Transform.rotate(
-                            angle: (-12 + 9 * t) * math.pi / 180,
-                            child: Transform.scale(
-                              scale: 1.15 - 0.15 * t,
-                              child: child,
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                    child: sticker,
-                  ),
-                ),
-              ],
-            ),
-          ),
+      ),
+      child: CustomPaint(
+        painter: _DoodlePainter(PeelColors.dark),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          child: child,
         ),
       ),
     );
   }
 }
 
-/// A faint doodle pattern, like WhatsApp's chat wallpaper.
 class _DoodlePainter extends CustomPainter {
   const _DoodlePainter(this.dark);
 

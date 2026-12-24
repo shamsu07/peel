@@ -81,8 +81,8 @@ class _CheckerPainter extends CustomPainter {
       Offset.zero & size,
       Paint()..color = const Color(0xFF26262C),
     );
-    const cell = 11.0;
-    final grey = Paint()..color = const Color(0xFF2F2F36);
+    const cell = 14.0;
+    final grey = Paint()..color = const Color(0xFF2C2C33);
     for (var y = 0.0; y < size.height; y += cell) {
       for (var x = 0.0; x < size.width; x += cell) {
         if (((x / cell).floor() + (y / cell).floor()).isOdd) {
@@ -139,7 +139,7 @@ class PeelSheet extends StatelessWidget {
                         builder: (context, box) {
                           // Keep whole words together on narrow sheets. The body
                           // and all controls retain the full system text scale.
-                          final style = PeelType.title(size: 30);
+                          final style = PeelType.title(size: 27);
                           final scaler = MediaQuery.textScalerOf(context)
                               .clamp(maxScaleFactor: 1.4);
                           final painter = TextPainter(
@@ -154,8 +154,8 @@ class PeelSheet extends StatelessWidget {
                             style: style,
                             textScaler: widest > box.maxWidth
                                 ? TextScaler.linear(
-                                    (scaler.scale(30) /
-                                            30 *
+                                    (scaler.scale(27) /
+                                            27 *
                                             (box.maxWidth - 1) /
                                             widest)
                                         .clamp(0.8, double.infinity),
@@ -172,7 +172,7 @@ class PeelSheet extends StatelessWidget {
               ),
               if (subtitle != null) ...[
                 const SizedBox(height: 4),
-                Text(subtitle!, style: PeelType.body().copyWith(fontSize: 15)),
+                Text(subtitle!, style: PeelType.body().copyWith(fontSize: 16)),
               ],
               const SizedBox(height: 16),
               child,
@@ -191,11 +191,13 @@ class PeelSheetCloseButton extends StatelessWidget {
   Widget build(BuildContext context) => IconButton(
     onPressed: () => Navigator.of(context).pop(),
     tooltip: 'Close',
-    icon: const Icon(Icons.close_rounded, size: 20),
+    icon: const Icon(Icons.close_rounded, size: 19),
     style: IconButton.styleFrom(
       backgroundColor: PeelColors.paper,
       foregroundColor: PeelColors.ink,
-      fixedSize: const Size.square(PeelSpace.minTouch),
+      minimumSize: const Size.square(36),
+      fixedSize: const Size.square(36),
+      tapTargetSize: MaterialTapTargetSize.padded,
     ),
   );
 }
@@ -213,7 +215,7 @@ Future<T?> showPeelSheet<T>(BuildContext context, WidgetBuilder builder) =>
               reverseDuration: Duration(milliseconds: 205),
             ),
       backgroundColor: PeelColors.surface,
-      barrierColor: const Color(0x80111113),
+      barrierColor: const Color(0x66111113),
       shape: const RoundedSuperellipseBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(32)),
       ),
@@ -368,7 +370,7 @@ class _SheetFeedbackState extends State<_SheetFeedback> {
   );
 }
 
-/// A tinted note, e.g. the "squeezed to fit" explanation.
+/// Inline feedback for an exception or a choice that has consequences.
 class PeelNote extends StatelessWidget {
   const PeelNote({
     super.key,
@@ -386,9 +388,12 @@ class PeelNote extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 14),
       decoration: ShapeDecoration(
-        color: pair.fill,
+        color: Color.alphaBlend(
+          pair.fill.withValues(alpha: PeelColors.dark ? 0.08 : 0.3),
+          PeelColors.surface,
+        ),
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(20),
         ),
@@ -396,63 +401,18 @@ class PeelNote extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(icon, color: pair.ink, size: 22),
+          Icon(icon, color: PeelColors.dark ? pair.fill : pair.ink, size: 21),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  text,
-                  style: PeelType.caption(color: pair.ink)
-                      .copyWith(fontSize: 14, height: 1.4),
-                ),
+                Text(text, style: PeelType.caption(color: PeelColors.ink)),
                 if (action != null) ...[const SizedBox(height: 10), action!],
               ],
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Small rounded label, e.g. "BONUS" or "In WhatsApp".
-class PeelChip extends StatelessWidget {
-  const PeelChip({super.key, required this.label, this.pair, this.icon});
-
-  final String label;
-  final InkPair? pair;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final fg = pair?.ink ?? PeelColors.mutedStrong;
-    return DecoratedBox(
-      decoration: ShapeDecoration(
-        color: pair?.fill ?? PeelColors.track,
-        shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(999),
-        ),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            if (icon != null) ...[
-              Icon(icon, size: 15, color: fg),
-              const SizedBox(width: 6),
-            ],
-            Flexible(
-              child: Text(
-                label,
-                style: PeelType.caption(color: fg)
-                    .copyWith(fontSize: 13, fontWeight: FontWeight.w700),
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
@@ -473,7 +433,7 @@ class _ReadyPillState extends State<ReadyPill> {
 
   @override
   Widget build(BuildContext context) {
-    const pair = PeelPairs.mint;
+    final status = PeelColors.dark ? PeelPairs.mint.fill : PeelPairs.mint.ink;
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 180);
@@ -484,7 +444,7 @@ class _ReadyPillState extends State<ReadyPill> {
           button: true,
           expanded: _open,
           child: Material(
-            color: pair.fill,
+            color: Colors.transparent,
             shape: const StadiumBorder(),
             child: InkWell(
               customBorder: const StadiumBorder(),
@@ -494,27 +454,14 @@ class _ReadyPillState extends State<ReadyPill> {
                 child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 24,
-                      height: 24,
-                      decoration: const BoxDecoration(
-                        color: PeelColors.white,
-                        shape: BoxShape.circle,
-                      ),
-                      child: Icon(
-                        Icons.check_rounded,
-                        size: 16,
-                        color: pair.ink,
-                      ),
-                    ),
+                    Icon(Icons.check_circle_rounded, size: 19, color: status),
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
                         'Ready for WhatsApp',
                         textAlign: TextAlign.center,
-                        style: PeelType.caption(
-                          color: pair.ink,
-                        ).copyWith(fontSize: 14, fontWeight: FontWeight.w700),
+                        style: PeelType.caption(color: PeelColors.mutedStrong)
+                            .copyWith(fontWeight: FontWeight.w600),
                       ),
                     ),
                     const SizedBox(width: 4),
@@ -523,8 +470,8 @@ class _ReadyPillState extends State<ReadyPill> {
                       duration: duration,
                       child: Icon(
                         Icons.expand_more_rounded,
-                        size: 18,
-                        color: pair.ink,
+                        size: 19,
+                        color: PeelColors.muted,
                       ),
                     ),
                   ],
@@ -548,11 +495,6 @@ class _ReadyPillState extends State<ReadyPill> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        'WhatsApp’s rules, all passed',
-                        style: PeelType.caption(),
-                      ),
-                      const SizedBox(height: 8),
                       for (final c in widget.checks)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 6),
@@ -561,14 +503,15 @@ class _ReadyPillState extends State<ReadyPill> {
                               Icon(
                                 Icons.check_rounded,
                                 size: 16,
-                                color: PeelColors.dark ? pair.fill : pair.ink,
+                                color: status,
                               ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: Text(
                                   c,
-                                  style: PeelType.body(color: PeelColors.ink)
-                                      .copyWith(fontSize: 14),
+                                  style: PeelType.caption(
+                                    color: PeelColors.ink,
+                                  ),
                                 ),
                               ),
                             ],

@@ -14,7 +14,7 @@ import '../../create/drafts.dart';
 import '../../create/maker.dart';
 import 'video_frame_preview.dart';
 
-/// "Making it.": the video sticker being encoded (canvas: Making).
+/// Keep the sticker in view as the current export step changes.
 class MakingScreen extends ConsumerStatefulWidget {
   const MakingScreen({super.key, this.asCopy = false});
 
@@ -94,245 +94,159 @@ class _MakingScreenState extends ConsumerState<MakingScreen> {
     return left <= 1 ? 'Almost done' : 'About $left seconds left';
   }
 
+  String _stageTitle() => switch (_update.stage) {
+    MakingStage.framing => 'Framing clip…',
+    MakingStage.squeezing => 'Compressing clip…',
+    MakingStage.source => 'Saving clip…',
+    MakingStage.sound =>
+      ref.read(videoDraftProvider)?.sound != null
+          ? 'Adding sound…'
+          : 'Saving video…',
+    MakingStage.checking => 'Checking sticker…',
+    MakingStage.publishing => 'Saving sticker…',
+  };
+
   @override
   Widget build(BuildContext context) {
     final pct = (_update.fraction * 100).round();
-    final stage = _update.stage;
     return PopScope(
       canPop: !_publishing,
       child: Scaffold(
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-              PeelSpace.gutter,
-              8,
-              PeelSpace.gutter,
-              20,
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                PeelHeader(
-                  title: 'Video sticker',
-                  close: true,
-                  onBack: _cancel,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                  PeelSpace.gutter,
+                  8,
+                  PeelSpace.gutter,
+                  16,
                 ),
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, box) {
-                      final size = (box.maxHeight * 0.36).clamp(120.0, 236.0);
-                      return SingleChildScrollView(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            Center(
-                              child: Container(
-                                width: size,
-                                height: size,
-                                decoration: ShapeDecoration(
-                                  color: PeelPairs.lilac.fill,
-                                  shadows: PeelShadows.card,
-                                  shape: RoundedSuperellipseBorder(
-                                    borderRadius: BorderRadius.circular(32),
-                                    side: BorderSide(
-                                      color: PeelColors.white,
-                                      width: 6,
-                                    ),
-                                  ),
-                                ),
-                                child: ClipRSuperellipse(
-                                  borderRadius: BorderRadius.circular(26),
-                                  child: VideoFramePreview(
-                                    frame: _frame,
-                                    draft: ref.read(videoDraftProvider),
-                                  ),
-                                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    PeelHeader(
+                      title: 'Video sticker',
+                      close: true,
+                      onBack: _cancel,
+                    ),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, box) {
+                          final size = (box.maxHeight * 0.52).clamp(
+                            120.0,
+                            box.maxWidth,
+                          );
+                          return SingleChildScrollView(
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: box.maxHeight,
                               ),
-                            ),
-                            const SizedBox(height: 26),
-                            Text(
-                              _error == null
-                                  ? 'Making it.'
-                                  : 'That didn’t work.',
-                              style: PeelType.title(size: 44),
-                            ),
-                            const SizedBox(height: 16),
-                            if (_error != null) ...[
-                              PeelNote(
-                                pair: PeelPairs.bubblegum,
-                                text: 'We couldn’t make a sticker from this clip. Try a different part of the video, or another video.',
-                              ),
-                            ] else ...[
-                              Semantics(
-                                label: 'Making your sticker',
-                                value: '$pct%',
-                                child: ClipRSuperellipse(
-                                  borderRadius: BorderRadius.circular(7),
-                                  child: LinearProgressIndicator(
-                                    value: _update.fraction,
-                                    minHeight: 14,
-                                    color: PeelColors.ink,
-                                    backgroundColor: PeelColors.track,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Expanded(
-                                    child: Text(
-                                      _eta(),
-                                      style: PeelType.caption().copyWith(
-                                        fontSize: 14,
+                                  const SizedBox(height: 16),
+                                  Center(
+                                    child: Container(
+                                      width: size,
+                                      height: size,
+                                      decoration: ShapeDecoration(
+                                        color: PeelColors.track,
+                                        shadows: PeelShadows.card,
+                                        shape: RoundedSuperellipseBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            32,
+                                          ),
+                                          side: const BorderSide(
+                                            color: PeelColors.white,
+                                            width: 6,
+                                          ),
+                                        ),
+                                      ),
+                                      child: ClipRSuperellipse(
+                                        borderRadius: BorderRadius.circular(26),
+                                        child: VideoFramePreview(
+                                          frame: _frame,
+                                          draft: ref.read(videoDraftProvider),
+                                        ),
                                       ),
                                     ),
                                   ),
-                                  Text(
-                                    '$pct%',
-                                    style: PeelType.label().copyWith(
-                                      fontSize: 14,
+                                  const SizedBox(height: 32),
+                                  Semantics(
+                                    liveRegion: true,
+                                    child: Text(
+                                      _error == null
+                                          ? _stageTitle()
+                                          : 'Couldn’t save sticker',
+                                      textAlign: TextAlign.center,
+                                      style: PeelType.title(size: 28),
                                     ),
                                   ),
+                                  const SizedBox(height: 20),
+                                  if (_error != null)
+                                    Text(
+                                      'Try a different part of the clip or choose another video.',
+                                      style: PeelType.body(),
+                                      textAlign: TextAlign.center,
+                                    )
+                                  else ...[
+                                    ClipRSuperellipse(
+                                      borderRadius: BorderRadius.circular(5),
+                                      child: LinearProgressIndicator(
+                                        semanticsLabel: 'Making your sticker',
+                                        value: _update.fraction,
+                                        minHeight: 10,
+                                        color: PeelColors.ink,
+                                        backgroundColor: PeelColors.track,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 12),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            _eta(),
+                                            style: PeelType.body(),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 12),
+                                        Text(
+                                          '$pct%',
+                                          style: PeelType.label().copyWith(
+                                            fontFeatures: const [
+                                              FontFeature.tabularFigures(),
+                                            ],
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                  const SizedBox(height: 24),
                                 ],
                               ),
-                              const SizedBox(height: 16),
-                              _Step(
-                                text: stage == MakingStage.framing
-                                    ? 'Framing your clip'
-                                    : 'Trimmed and cropped square',
-                                state: stage == MakingStage.framing
-                                    ? _StepState.now
-                                    : _StepState.done,
-                              ),
-                              _Step(
-                                text: _update.attempt > 1
-                                    ? 'Fitting WhatsApp’s size limit (try ${_update.attempt})'
-                                    : 'Fitting WhatsApp’s size limit',
-                                state: switch (stage) {
-                                  MakingStage.framing => _StepState.todo,
-                                  MakingStage.squeezing => _StepState.now,
-                                  _ => _StepState.done,
-                                },
-                              ),
-                              _Step(
-                                text: switch (stage) {
-                                  MakingStage.source =>
-                                    'Keeping your edit clip',
-                                  MakingStage.publishing =>
-                                    'Saving your sticker',
-                                  MakingStage.sound
-                                      when ref
-                                              .read(videoDraftProvider)
-                                              ?.sound !=
-                                          null =>
-                                    'Adding your sound',
-                                  MakingStage.sound => 'Saving your video',
-                                  _ => 'Final check',
-                                },
-                                state: switch (stage) {
-                                  MakingStage.framing ||
-                                  MakingStage.squeezing => _StepState.todo,
-                                  _ => _StepState.now,
-                                },
-                              ),
-                            ],
-                          ],
-                        ),
-                      );
-                    },
-                  ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    SecondaryPillButton(
+                      label: _publishing
+                          ? 'Saving…'
+                          : _error == null
+                          ? 'Cancel'
+                          : 'Back to editor',
+                      onPressed: _publishing ? null : _cancel,
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                SecondaryPillButton(
-                  label: _publishing
-                      ? 'Saving…'
-                      : _error == null
-                      ? 'Cancel'
-                      : 'Back to the editor',
-                  onPressed: _publishing ? null : _cancel,
-                ),
-              ],
+              ),
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-enum _StepState { done, now, todo }
-
-class _Step extends StatelessWidget {
-  const _Step({required this.text, required this.state});
-
-  final String text;
-  final _StepState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final icon = switch (state) {
-      _StepState.done => Container(
-        width: 24,
-        height: 24,
-        decoration: BoxDecoration(
-          color: PeelPairs.mint.fill,
-          shape: BoxShape.circle,
-        ),
-        child: Icon(Icons.check_rounded, size: 16, color: PeelPairs.mint.ink),
-      ),
-      _StepState.now => Container(
-        width: 24,
-        height: 24,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: PeelColors.ink, width: 3),
-        ),
-        child: Center(
-          child: Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: PeelColors.ink,
-              shape: BoxShape.circle,
-            ),
-          ),
-        ),
-      ),
-      _StepState.todo => Container(
-        width: 24,
-        height: 24,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: PeelColors.hairline, width: 2),
-        ),
-      ),
-    };
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: Row(
-        children: [
-          icon,
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              text,
-              style:
-                  PeelType.body(
-                    color: state == _StepState.now
-                        ? PeelColors.ink
-                        : PeelColors.muted,
-                  ).copyWith(
-                    fontSize: 15,
-                    fontWeight: state == _StepState.now
-                        ? FontWeight.w700
-                        : FontWeight.w400,
-                  ),
-            ),
-          ),
-        ],
       ),
     );
   }

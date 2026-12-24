@@ -177,39 +177,6 @@ class _PeelingScreenState extends ConsumerState<PeelingScreen>
                 ),
               ),
             ),
-          Positioned(
-            top: 16,
-            left: 16,
-            child: Transform.rotate(
-              angle: -0.05,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(9, 7, 12, 7),
-                decoration: ShapeDecoration(
-                  color: PeelColors.ink,
-                  shape: RoundedSuperellipseBorder(
-                    borderRadius: BorderRadius.circular(999),
-                    side: BorderSide(color: PeelColors.surface, width: 3),
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.auto_awesome,
-                      size: 14,
-                      color: PeelColors.surface,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'Peeling…',
-                      style: PeelType.caption(color: PeelColors.surface)
-                          .copyWith(fontWeight: FontWeight.w700),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
         ],
       ),
     ),
@@ -234,15 +201,15 @@ class _PeelingScreenState extends ConsumerState<PeelingScreen>
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   const PeelHeader(title: 'Photo sticker'),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 16),
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, box) => SingleChildScrollView(
                         child: Column(
                           children: [
                             SizedBox(
-                              height: ((box.maxHeight - 50) * 0.58).clamp(
-                                210.0,
+                              height: (box.maxHeight - 144).clamp(
+                                0.0,
                                 box.maxWidth,
                               ),
                               child: _preview(context, image),
@@ -268,9 +235,8 @@ class _PeelingScreenState extends ConsumerState<PeelingScreen>
                                       image == null
                                           ? 'Opening your photo…'
                                           : 'Finding the subject…',
-                                      style: PeelType.label().copyWith(
-                                        fontSize: 14,
-                                        fontWeight: FontWeight.w600,
+                                      style: PeelType.button(
+                                        color: PeelColors.ink,
                                       ),
                                     ),
                                   ),
@@ -283,6 +249,7 @@ class _PeelingScreenState extends ConsumerState<PeelingScreen>
                                 child: TextButton(
                                   onPressed: _skip,
                                   style: TextButton.styleFrom(
+                                    backgroundColor: PeelColors.surface,
                                     foregroundColor: PeelColors.ink,
                                     minimumSize: const Size(
                                       0,
@@ -290,14 +257,10 @@ class _PeelingScreenState extends ConsumerState<PeelingScreen>
                                     ),
                                   ),
                                   child: Text(
-                                    'Use the whole photo instead',
-                                    style:
-                                        PeelType.button(
-                                          color: PeelColors.ink,
-                                        ).copyWith(
-                                          fontSize: 15,
-                                          decoration: TextDecoration.underline,
-                                        ),
+                                    'Use whole photo',
+                                    style: PeelType.button(
+                                      color: PeelColors.ink,
+                                    ),
                                   ),
                                 ),
                               ),

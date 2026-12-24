@@ -78,14 +78,14 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
     final choice = await showPeelSheet<String>(
       context,
       (ctx) => PeelSheet(
-        title: 'Change sound.',
+        title: 'Change sound',
         subtitle:
             '${draft.sound?.label ?? 'Your sound'}, ${((draft.sound?.durationMs ?? 0) / 1000).toStringAsFixed(1)} s',
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             for (final (id, icon, label) in [
-              ('trim', Icons.content_cut_rounded, 'Trim the sound'),
+              ('trim', Icons.content_cut_rounded, 'Trim sound'),
               (
                 'record',
                 Icons.mic_rounded,
@@ -93,9 +93,9 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
                     ? 'Record again'
                     : 'Record',
               ),
-              ('file', Icons.music_note_rounded, 'Pick a file'),
-              ('video', Icons.movie_rounded, 'Use a video’s sound'),
-              ('remove', Icons.delete_rounded, 'Remove sound'),
+              ('file', Icons.music_note_rounded, 'Audio file'),
+              ('video', Icons.movie_rounded, 'From a video'),
+              ('remove', Icons.volume_off_rounded, 'Remove sound'),
             ])
               ListTile(
                 leading: Icon(
@@ -195,7 +195,7 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
     }
 
     return EditorScaffold(
-      title: editing ? 'Edit photo sticker' : 'Photo sticker',
+      title: editing ? 'Edit sticker' : 'Photo sticker',
       trailing: framed
           ? RoundIconButton(
               icon: Icons.center_focus_strong_rounded,
@@ -234,7 +234,11 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
       body: (context, box) {
         final size = math.min(
           box.maxWidth,
-          (box.maxHeight * 0.58).clamp(210.0, 400.0),
+          (box.maxHeight -
+                  112 -
+                  (draft.hasCutout ? 72 : 0) -
+                  (sound?.path == null ? 0 : 72))
+              .clamp(210.0, 440.0),
         );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -250,6 +254,7 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
                       label: c.usesCutout
                           ? 'Your photo, cut out as a sticker'
                           : 'Your whole photo as a sticker',
+                      hint: 'Pinch to zoom, drag to move, double-tap to reset.',
                       child: ClipRect(
                         child: _Framing(
                           composition: c,
@@ -262,14 +267,8 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              'Pinch to zoom · Drag to move · Double-tap to reset',
-              style: PeelType.caption(),
-              textAlign: TextAlign.center,
-            ),
             if (draft.hasCutout) ...[
-              const SizedBox(height: 16),
+              const SizedBox(height: 20),
               PeelSegmented<CutMode>(
                 semanticLabel: 'Background',
                 options: const [
@@ -286,7 +285,7 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
                 },
               ),
             ],
-            const SizedBox(height: 12),
+            SizedBox(height: draft.hasCutout ? 14 : 20),
             IntrinsicHeight(
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -308,7 +307,6 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
                       label: c.caption == null ? 'Add text' : 'Edit text',
                       selected: c.caption != null,
                       icon: Icons.text_fields_rounded,
-                      badge: c.caption == null ? ToolBadge.add : ToolBadge.edit,
                       onTap: () => context.push(Routes.photoText),
                     ),
                   ),
@@ -323,7 +321,6 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
                         SoundOrigin.video => Icons.movie_rounded,
                         _ => Icons.music_note_rounded,
                       },
-                      badge: sound == null ? ToolBadge.add : ToolBadge.edit,
                       onTap: () => sound == null
                           ? _addSound(draft)
                           : _soundOptions(draft),
@@ -336,7 +333,7 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
               const SizedBox(height: 12),
               DecoratedBox(
                 decoration: ShapeDecoration(
-                  color: PeelPairs.butter.fill,
+                  color: PeelColors.surface,
                   shape: RoundedSuperellipseBorder(
                     borderRadius: BorderRadius.circular(20),
                   ),
@@ -359,14 +356,16 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
                       Expanded(
                         child: Text(
                           sound.label ?? 'Your sound',
-                          style: PeelType.button(color: PeelPairs.butter.ink),
+                          style: PeelType.button(color: PeelColors.ink),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
                       const SizedBox(width: 8),
                       Text(
                         '${(sound.durationMs / 1000).toStringAsFixed(1)} s',
-                        style: PeelType.caption(color: PeelPairs.butter.ink),
+                        style: PeelType.body().copyWith(
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ],
                   ),
@@ -377,17 +376,17 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
               const SizedBox(height: 12),
               PeelNote(
                 text: switch (draft.segmentStatus) {
-                  'modelDownloading' => 'The cut-out tool is downloading. Try again in a minute or use the whole photo.',
-                  'noSubject' => 'We couldn’t find a clear subject, so we kept the whole photo.',
-                  _ => 'Cut-out was unavailable. You can still use the whole photo.',
+                  'modelDownloading' =>
+                    'Cut-out is downloading. Try again in a minute.',
+                  'noSubject' =>
+                    'No clear subject found. We kept the whole photo.',
+                  _ => 'Cut-out unavailable. We kept the whole photo.',
                 },
               ),
             ],
             if (tiny) ...[
               const SizedBox(height: 12),
-              const PeelNote(
-                text: 'This photo is small. Your sticker may look blurry.',
-              ),
+              const PeelNote(text: 'This small photo may look blurry.'),
             ],
           ],
         );

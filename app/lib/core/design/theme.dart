@@ -25,9 +25,15 @@ ThemeData buildPeelTheme() {
     brightness: dark ? Brightness.dark : Brightness.light,
     colorScheme: scheme,
     scaffoldBackgroundColor: PeelColors.paper,
+    // Suppress long-press bubbles on touch without removing VoiceOver and
+    // TalkBack descriptions. A mouse or trackpad can still hover for help.
+    tooltipTheme: const TooltipThemeData(
+      triggerMode: TooltipTriggerMode.manual,
+      waitDuration: Duration(milliseconds: 650),
+    ),
     bottomSheetTheme: BottomSheetThemeData(
-      dragHandleColor: PeelColors.muted.withValues(alpha: 0.6),
-      dragHandleSize: const Size(38, 5),
+      dragHandleColor: PeelColors.muted.withValues(alpha: 0.34),
+      dragHandleSize: const Size(36, 4),
     ),
     splashFactory: InkRipple.splashFactory,
     textTheme: TextTheme(

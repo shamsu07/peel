@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -26,7 +25,11 @@ Future<void> deleteWithUndo(
   List<StickerRecord> records, {
   PackEntry? pack,
   bool keepStickers = false,
+  bool warnAboutCopy = false,
 }) async {
+  // Pack and batch deletion already explain this on the confirmation sheet.
+  final keepsCopy =
+      warnAboutCopy && Theme.of(context).platform == TargetPlatform.iOS;
   final scope = ProviderScope.containerOf(context, listen: false);
   final messenger = ScaffoldMessenger.of(context);
   final motion = MediaQuery.disableAnimationsOf(context)
@@ -63,9 +66,6 @@ Future<void> deleteWithUndo(
       : keepStickers
       ? 'Pack deleted. Stickers kept.'
       : 'Pack and stickers deleted.';
-  final keepsCopy =
-      Platform.isIOS &&
-      (pack?.everSent == true || records.any((r) => r.sentToWhatsApp));
   messenger.hideCurrentSnackBar();
   final notice = messenger.showSnackBar(
     peelSnackBar(

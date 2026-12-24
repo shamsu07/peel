@@ -388,9 +388,7 @@ class _DraftRecoveryState extends ConsumerState<DraftRecovery>
         context,
         (sheet) => PeelSheet(
           title: 'Resume your sticker?',
-          subtitle:
-              'Your unfinished edits are on this phone. '
-              'Starting another sticker replaces this draft.',
+          subtitle: 'Starting a new sticker replaces this draft.',
           child: Column(
             children: [
               PrimaryPillButton(

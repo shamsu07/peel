@@ -162,10 +162,8 @@ class _WaitingSheetState extends State<_WaitingSheet> {
         maxHeight: MediaQuery.sizeOf(context).height * 0.85,
       ),
       child: PeelSheet(
-        title: 'Pick stickers.',
-        subtitle: _bothKinds
-            ? 'Add photos and videos to WhatsApp in separate packs.'
-            : 'Choose which stickers to add to WhatsApp.',
+        title: 'Pick stickers',
+        subtitle: _bothKinds ? 'Photos and videos need separate packs.' : null,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -188,25 +186,26 @@ class _WaitingSheetState extends State<_WaitingSheet> {
               ),
               const SizedBox(height: 12),
             ],
-            Row(
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Expanded(
+                Semantics(
+                  liveRegion: true,
                   child: Text(
                     longList
                         ? '$n of $_limit selected'
                         : '$n of ${shown.length} selected',
-                    style: PeelType.caption().copyWith(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
+                    style: PeelType.body().copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
                 ),
                 TextButton(
                   onPressed: () => setState(() {
-                    if (allTicked) {
-                      _ticked.removeAll(shown.map((r) => r.id));
-                    } else {
-                      _ticked.removeAll(shown.map((r) => r.id));
+                    _ticked.removeAll(shown.map((r) => r.id));
+                    if (!allTicked) {
                       _ticked.addAll(shown.take(_limit).map((r) => r.id));
                     }
                   }),
@@ -233,8 +232,12 @@ class _WaitingSheetState extends State<_WaitingSheet> {
                 primary: false,
                 padding: EdgeInsets.zero,
                 shrinkWrap: true,
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 4,
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount:
+                      shown.length <= 3 ||
+                          MediaQuery.sizeOf(context).width < 350
+                      ? 3
+                      : 4,
                   mainAxisSpacing: 10,
                   crossAxisSpacing: 10,
                 ),
@@ -277,7 +280,7 @@ class _WaitingSheetState extends State<_WaitingSheet> {
   }
 }
 
-/// A waiting sticker with a tick in its corner; unticked ones fade.
+/// The same selection outline and checkmark as the library grid.
 class _PickTile extends StatelessWidget {
   const _PickTile({
     required this.record,
@@ -308,18 +311,26 @@ class _PickTile extends StatelessWidget {
         child: Stack(
           children: [
             Positioned.fill(
-              child: AnimatedOpacity(
-                opacity: ticked ? 1 : 0.55,
+              child: AnimatedContainer(
                 duration: duration,
-                child: Padding(
-                  padding: const EdgeInsets.all(4),
-                  child: StickerImage(record),
+                decoration: ShapeDecoration(
+                  shape: RoundedSuperellipseBorder(
+                    borderRadius: BorderRadius.circular(PeelRadii.tile),
+                    side: ticked
+                        ? BorderSide(color: PeelColors.ink, width: 2)
+                        : BorderSide.none,
+                  ),
+                  color: ticked
+                      ? Color.lerp(PeelColors.surface, PeelColors.ink, .08)
+                      : PeelColors.paper,
                 ),
+                padding: const EdgeInsets.all(5),
+                child: StickerImage(record),
               ),
             ),
             Positioned(
-              top: 0,
-              right: 0,
+              top: 5,
+              right: 5,
               child: AnimatedContainer(
                 duration: duration,
                 width: 24,

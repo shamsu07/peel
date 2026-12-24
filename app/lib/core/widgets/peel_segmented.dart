@@ -33,7 +33,7 @@ class PeelSegmented<T> extends StatelessWidget {
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : const Duration(milliseconds: 210);
-    final size = MediaQuery.textScalerOf(context).scale(15);
+    final size = MediaQuery.textScalerOf(context).scale(16);
     return Semantics(
       label: semanticLabel,
       container: true,
@@ -51,16 +51,20 @@ class PeelSegmented<T> extends StatelessWidget {
             final stack = constraints.maxWidth / options.length < size * 4.9;
             final thumb = DecoratedBox(
               decoration: ShapeDecoration(
-                color: PeelColors.dark ? PeelColors.ink : PeelColors.surface,
+                color: PeelColors.dark
+                    ? const Color(0xFF51515D)
+                    : PeelColors.surface,
                 shadows: const [
                   BoxShadow(
-                    color: Color(0x22111113),
+                    color: Color(0x15111113),
                     blurRadius: 5,
                     offset: Offset(0, 2),
                   ),
                 ],
                 shape: RoundedSuperellipseBorder(
-                  side: BorderSide(color: PeelColors.muted),
+                  side: BorderSide(
+                    color: PeelColors.ink.withValues(alpha: 0.04),
+                  ),
                   borderRadius: BorderRadius.circular(PeelRadii.segment),
                 ),
               ),
@@ -141,11 +145,9 @@ class PeelSegmented<T> extends StatelessWidget {
               textAlign: TextAlign.center,
               style:
                   PeelType.button(
-                    color: active
-                        ? PeelColors.onPastel
-                        : PeelColors.mutedStrong,
+                    color: active ? PeelColors.ink : PeelColors.mutedStrong,
                   ).copyWith(
-                    fontSize: 15,
+                    fontSize: 16,
                     fontWeight: active ? FontWeight.w700 : FontWeight.w600,
                   ),
             ),

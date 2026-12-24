@@ -6,14 +6,12 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_state.dart';
-import '../../core/design/tokens.dart';
-import '../../core/design/typography.dart';
 import '../../core/routing/routes.dart';
 import '../../core/widgets/common.dart';
-import '../../core/widgets/peel_press.dart';
 import '../../create/drafts.dart';
 import '../../sticker_engine/whatsapp_rules.dart';
 import 'source_art.dart';
+import 'source_choice.dart';
 
 final _picker = ImagePicker();
 
@@ -73,6 +71,17 @@ Future<void> startVideo(BuildContext context, WidgetRef ref) async {
   }
 }
 
+enum _CreateSource {
+  photo(StickerSourceArt.photo, 'Choose a photo', 'Remove the background'),
+  video(StickerSourceArt.video, 'Choose a video', 'Trim to 10 seconds'),
+  camera(StickerSourceArt.camera, 'Camera', 'Take a new photo');
+
+  const _CreateSource(this.art, this.title, this.hint);
+  final StickerSourceArt art;
+  final String title;
+  final String hint;
+}
+
 /// Return the choice first so repeated taps cannot launch two pickers or
 /// pop the underlying screen during the closing animation.
 Future<void> showCreateSheet(
@@ -80,19 +89,20 @@ Future<void> showCreateSheet(
   WidgetRef ref, {
   bool forSound = false,
 }) async {
-  final source = await showPeelSheet<StickerSourceArt>(
+  final source = await showPeelSheet<_CreateSource>(
     context,
     (sheet) => PeelSheet(
-      title: forSound ? 'Stickers with sound.' : 'New sticker.',
-      subtitle: forSound
-          ? 'Pick a photo or video, then tap Add sound in the editor.'
-          : null,
+      title: forSound ? 'Sound sticker' : 'New sticker',
+      subtitle: forSound ? 'Tap Add sound in the editor.' : null,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          for (final item in StickerSourceArt.values)
-            _SourceRow(
-              source: item,
+          for (final item in _CreateSource.values)
+            SourceChoice(
+              title: item.title,
+              hint: item.hint,
+              leading: SourceArt(item.art),
+              last: item == _CreateSource.values.last,
               onTap: () {
                 if (ModalRoute.of(sheet)?.isCurrent == true) {
                   Navigator.of(sheet).pop(item);
@@ -105,93 +115,12 @@ Future<void> showCreateSheet(
   );
   if (!context.mounted || source == null) return;
   switch (source) {
-    case StickerSourceArt.photo:
+    case _CreateSource.photo:
       await startPhoto(context, ImageSource.gallery);
-    case StickerSourceArt.video:
+    case _CreateSource.video:
       await startVideo(context, ref);
-    case StickerSourceArt.camera:
+    case _CreateSource.camera:
       await startPhoto(context, ImageSource.camera);
-  }
-}
-
-class _SourceRow extends StatelessWidget {
-  const _SourceRow({required this.source, required this.onTap});
-  final StickerSourceArt source;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final (title, hint) = switch (source) {
-      StickerSourceArt.photo => ('Choose a photo', 'Remove the background'),
-      StickerSourceArt.video => ('Choose a video', 'Trim to 10 seconds'),
-      StickerSourceArt.camera => ('Camera', 'Take a new photo'),
-    };
-    return Semantics(
-      button: true,
-      label: '$title. $hint',
-      onTap: onTap,
-      excludeSemantics: true,
-      child: PeelPress(
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(18),
-          child: Row(
-            children: [
-              SourceArt(source),
-              const SizedBox(width: 14),
-              Expanded(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    border: source == StickerSourceArt.camera
-                        ? null
-                        : Border(
-                            bottom: BorderSide(
-                              color: PeelColors.hairline,
-                              width: 0,
-                            ),
-                          ),
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 18),
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                title,
-                                style: PeelType.label().copyWith(
-                                  fontSize: 19,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                              const SizedBox(height: 3),
-                              Text(
-                                hint,
-                                style: PeelType.caption().copyWith(
-                                  fontSize: 14,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(width: 4),
-                        Icon(
-                          Icons.chevron_right_rounded,
-                          color: PeelColors.muted,
-                          size: 22,
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }
 

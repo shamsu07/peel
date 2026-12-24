@@ -53,6 +53,8 @@ dependencies:
   audio_session: ^0.2.4
 
 dev_dependencies:
+  # Stand in for the native video surface in tool/render_ui_test.dart.
+  video_player_platform_interface: ^6.9.0
   flutter_test:
     sdk: flutter
 

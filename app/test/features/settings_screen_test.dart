@@ -21,10 +21,32 @@ class _Library extends Fake implements LibraryStore {
   }
 }
 
+class _Bridge extends Fake implements WhatsAppBridge {
+  int opens = 0;
+  bool? storeBusiness;
+
+  @override
+  Future<bool> open() async {
+    opens++;
+    return true;
+  }
+
+  @override
+  Future<bool> openStore({bool? business}) async {
+    storeBusiness = business;
+    return true;
+  }
+}
+
 void main() {
   setUpAll(() => PeelType.useBrandFonts = false);
 
-  Future<void> pump(WidgetTester tester, _Library library) async {
+  Future<void> pump(
+    WidgetTester tester,
+    _Library library, {
+    _Bridge? bridge,
+    bool installed = true,
+  }) async {
     tester.view
       ..devicePixelRatio = 1
       ..physicalSize = const Size(320, 568);
@@ -32,10 +54,11 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          if (bridge != null) bridgeProvider.overrideWithValue(bridge),
           libraryStoreProvider.overrideWith((_) async => library),
           whatsAppStatusProvider.overrideWith(
-            (_) async => const WhatsAppStatus(
-              consumerInstalled: true,
+            (_) async => WhatsAppStatus(
+              consumerInstalled: installed,
               businessInstalled: false,
             ),
           ),
@@ -53,12 +76,48 @@ void main() {
     );
     await tester.pumpAndSettle();
     await tester.dragUntilVisible(
-      find.text('Stickers and packs'),
+      find.text(
+        bridge == null
+            ? 'Stickers and packs'
+            : installed
+            ? 'Open'
+            : 'Get app',
+      ),
       find.byType(ListView),
       const Offset(0, -190),
     );
     await tester.pumpAndSettle();
   }
+
+  for (final installed in [true, false]) {
+    testWidgets(
+      'WhatsApp row opens the correct destination (installed = $installed)',
+      (tester) async {
+        final bridge = _Bridge();
+        await pump(tester, _Library(0), bridge: bridge, installed: installed);
+        final action = find.text(installed ? 'Open' : 'Get app');
+        await tester.ensureVisible(action);
+        await tester.pumpAndSettle();
+        await tester.tap(action);
+        await tester.pumpAndSettle();
+        expect(bridge.opens, installed ? 1 : 0);
+        expect(bridge.storeBusiness, installed ? null : false);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets('sound help explains audio rights before sharing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(theme: buildPeelTheme(), home: InfoPage.soundHelp()),
+    );
+    expect(
+      find.textContaining('Use sounds you’re allowed to share.'),
+      findsOneWidget,
+    );
+  });
 
   testWidgets('storage and help are read as separate rows at 2x text', (
     tester,
@@ -74,11 +133,8 @@ void main() {
       const Offset(0, -150),
     );
     await tester.pumpAndSettle();
-    expect(find.bySemanticsLabel('HELP'), findsOneWidget);
-    expect(
-      find.bySemanticsLabel('How stickers with sound work'),
-      findsOneWidget,
-    );
+    expect(find.bySemanticsLabel('Help'), findsOneWidget);
+    expect(find.bySemanticsLabel('Stickers with sound'), findsOneWidget);
     expect(find.bySemanticsLabel('WhatsApp’s sticker rules'), findsOneWidget);
   });
 

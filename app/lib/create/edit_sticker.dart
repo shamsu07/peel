@@ -5,6 +5,8 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
+import '../core/design/tokens.dart';
+import '../core/design/typography.dart';
 import '../core/error_log.dart';
 import '../core/routing/routes.dart';
 import '../core/widgets/common.dart';
@@ -160,15 +162,15 @@ class _ChangeSoundState extends ConsumerState<_ChangeSound> {
       child: AbsorbPointer(
         absorbing: _saving,
         child: PeelSheet(
-          title: 'Change sound.',
+          title: 'Change sound',
           subtitle: copyOnly
-              ? 'Some source files couldn’t be opened. Save a copy to keep this sticker safe.'
-              : 'Only the finished picture was kept. You can edit the picture and text on new stickers.',
+              ? 'Original files unavailable. Save a copy to keep this sticker.'
+              : null,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Center(
-                child: StickerImage(widget.record, size: 120, animate: true),
+                child: StickerImage(widget.record, size: 156, animate: true),
               ),
               const SizedBox(height: 12),
               if (sound != null) ...[
@@ -186,44 +188,66 @@ class _ChangeSoundState extends ConsumerState<_ChangeSound> {
                         durationMs: sound.durationMs,
                       ),
                     const SizedBox(width: 8),
-                    Expanded(child: Text(sound.label ?? 'Your sound')),
+                    Expanded(
+                      child: Text(
+                        sound.label ?? 'Your sound',
+                        style: PeelType.label(),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
                   ],
                 ),
                 if (sound.origin != SoundOrigin.original && sound.path != null)
                   ListTile(
                     leading: const Icon(Icons.content_cut_rounded),
-                    title: const Text('Trim the sound'),
+                    title: Text(
+                      'Trim sound',
+                      style: PeelType.button(color: PeelColors.ink),
+                    ),
                     onTap: () => _choose(trim: true),
                   ),
               ] else if (widget.record.hasSound && widget.sound == null)
                 const PeelNote(
-                  text: 'The saved sound is missing. Pick a new one or save without sound.',
+                  text: 'Saved sound missing. Choose another or save without sound.',
                 ),
               ListTile(
                 leading: const Icon(Icons.music_note_rounded),
-                title: Text(sound == null ? 'Add sound' : 'Replace sound'),
+                title: Text(
+                  sound == null ? 'Add sound' : 'Replace sound',
+                  style: PeelType.button(color: PeelColors.ink),
+                ),
                 onTap: _choose,
               ),
               if (sound != null)
                 ListTile(
-                  leading: const Icon(Icons.volume_off_rounded),
-                  title: const Text('Remove sound'),
+                  leading: Icon(
+                    Icons.volume_off_rounded,
+                    color: PeelColors.danger,
+                  ),
+                  title: Text(
+                    'Remove sound',
+                    style: PeelType.button(color: PeelColors.danger),
+                  ),
                   onTap: () => setState(() => _sound = null),
                 ),
               const SizedBox(height: 12),
               if (!copyOnly && _changed) ...[
+                SecondaryPillButton(
+                  label: 'Save as a copy',
+                  background: PeelColors.paper,
+                  onPressed: _saving ? null : () => _save(asCopy: true),
+                ),
+                const SizedBox(height: 8),
                 PrimaryPillButton(
                   label: _saving ? 'Saving…' : 'Save changes',
                   onPressed: _saving ? null : () => _save(asCopy: false),
                 ),
-                const SizedBox(height: 8),
-              ],
-              SecondaryPillButton(
-                label: _saving && (copyOnly || !_changed)
-                    ? 'Saving…'
-                    : 'Save as a copy',
-                onPressed: _saving ? null : () => _save(asCopy: true),
-              ),
+              ] else
+                PrimaryPillButton(
+                  label: _saving ? 'Saving…' : 'Save as a copy',
+                  onPressed: _saving ? null : () => _save(asCopy: true),
+                ),
             ],
           ),
         ),

@@ -116,12 +116,12 @@ class _PackCover extends StatelessWidget {
 
   // Left to right, matching the top row inside the folder. Angles in radians.
   static const _fan = [
-    [(40.0, 32.0, 88.0, -0.08)],
-    [(15.0, 38.0, 74.0, -0.17), (79.0, 39.0, 74.0, 0.14)],
+    [(38.0, 28.0, 92.0, -0.08)],
+    [(9.0, 35.0, 80.0, -0.14), (79.0, 36.0, 80.0, 0.12)],
     [
-      (9.0, 36.0, 58.0, -0.16),
-      (52.0, 55.0, 64.0, -0.04),
-      (101.0, 36.0, 58.0, 0.16),
+      (4.0, 30.0, 68.0, -0.14),
+      (48.0, 51.0, 72.0, -0.04),
+      (96.0, 30.0, 68.0, 0.14),
     ],
   ];
 
@@ -187,14 +187,14 @@ class _PackCover extends StatelessWidget {
               Text(
                 caption,
                 textAlign: TextAlign.center,
-                style: PeelType.caption(),
+                style: PeelType.body().copyWith(fontSize: 15),
               ),
               if (notice != null)
                 Text(
                   notice,
                   textAlign: TextAlign.center,
-                  style: PeelType.caption(color: PeelColors.ink)
-                      .copyWith(fontWeight: FontWeight.w700),
+                  style: PeelType.body(color: PeelColors.mutedStrong)
+                      .copyWith(fontSize: 15, fontWeight: FontWeight.w600),
                 ),
             ],
           ),
@@ -223,13 +223,13 @@ class _Folder extends CustomPainter {
       ..lineTo(24, 123)
       ..quadraticBezierTo(5, 123, 5, 104)
       ..close();
-    canvas.drawShadow(folder, const Color(0x66301d11), 5, false);
+    canvas.drawShadow(folder, const Color(0x49301d11), 3, false);
     canvas.drawPath(
       folder,
       Paint()
         ..color = PeelColors.white
         ..style = PaintingStyle.stroke
-        ..strokeWidth = 7,
+        ..strokeWidth = 4,
     );
     canvas.drawPath(
       folder,
@@ -247,7 +247,15 @@ class _Folder extends CustomPainter {
         const Rect.fromLTRB(5, 27, 163, 123),
         const Radius.circular(17),
       ),
-      Paint()..color = pair.fill,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Color.lerp(pair.fill, PeelColors.white, .5)!,
+            Color.lerp(pair.fill, PeelColors.paperOf(dark: false), .28)!,
+          ],
+        ).createShader(const Rect.fromLTRB(5, 27, 163, 123)),
     );
   }
 

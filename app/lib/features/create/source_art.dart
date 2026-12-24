@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 /// Small illustrations shared by the first run and the source picker.
-enum StickerSourceArt { photo, video, camera }
+enum StickerSourceArt { photo, video, camera, microphone, audioFile }
 
 class SourceArt extends StatelessWidget {
   const SourceArt(this.source, {super.key, this.size = 56});
@@ -12,7 +12,10 @@ class SourceArt extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Transform.rotate(
-    angle: source == StickerSourceArt.video ? 0.10 : -0.10,
+    angle: switch (source) {
+      StickerSourceArt.video || StickerSourceArt.audioFile => 0.10,
+      _ => -0.10,
+    },
     child: CustomPaint(
       size: Size.square(size),
       painter: _SourcePainter(source),
@@ -102,6 +105,76 @@ class _SourcePainter extends CustomPainter {
           ..close();
         canvas.drawPath(play, Paint()..color = _black);
         canvas.drawPath(play, pen);
+      case StickerSourceArt.microphone:
+        // A small studio mic with a slotted grille and a red tally light.
+        pen.strokeCap = StrokeCap.round;
+        block(const Rect.fromLTWH(25, 35, 6, 14), 2, _blue);
+        block(const Rect.fromLTWH(15, 46, 26, 5), 2.5, _blue);
+        final bracket = Path()
+          ..moveTo(11, 21)
+          ..lineTo(11, 25)
+          ..cubicTo(11, 46, 45, 46, 45, 25)
+          ..lineTo(45, 21);
+        canvas.drawPath(bracket, pen..strokeWidth = 5.5);
+        canvas.drawPath(
+          bracket,
+          pen
+            ..strokeWidth = 1.5
+            ..color = Colors.white,
+        );
+        pen
+          ..strokeWidth = 2.5
+          ..color = _black;
+        block(const Rect.fromLTWH(16, 4, 24, 31), 12, _yellow);
+        for (final y in [13.0, 18.0]) {
+          canvas.drawLine(Offset(17, y), Offset(23, y), pen);
+          canvas.drawLine(Offset(33, y), Offset(39, y), pen);
+        }
+        dot(28, 27, 3.8, _black);
+        dot(28, 27, 2.0, _pink);
+      case StickerSourceArt.audioFile:
+        // A folded sheet and a beam connecting two notes.
+        final page = Path()
+          ..moveTo(15, 5)
+          ..lineTo(35, 5)
+          ..lineTo(47, 17)
+          ..lineTo(47, 46)
+          ..quadraticBezierTo(47, 51, 42, 51)
+          ..lineTo(15, 51)
+          ..quadraticBezierTo(10, 51, 10, 46)
+          ..lineTo(10, 10)
+          ..quadraticBezierTo(10, 5, 15, 5)
+          ..close();
+        canvas.drawPath(page, Paint()..color = _blue);
+        canvas.drawPath(page, pen);
+        final fold = Path()
+          ..moveTo(35, 5)
+          ..lineTo(35, 14)
+          ..quadraticBezierTo(35, 17, 38, 17)
+          ..lineTo(47, 17)
+          ..close();
+        canvas.drawPath(fold, Paint()..color = Colors.white);
+        canvas.drawPath(fold, pen);
+        final notes = Paint()..color = Colors.white;
+        canvas.drawPath(
+          Path()
+            ..moveTo(23, 40)
+            ..lineTo(23, 23)
+            ..lineTo(39, 20)
+            ..lineTo(39, 37)
+            ..lineTo(36, 37)
+            ..lineTo(36, 26)
+            ..lineTo(26, 28)
+            ..lineTo(26, 40)
+            ..close(),
+          notes,
+        );
+        for (final center in [const Offset(21, 40), const Offset(34, 37)]) {
+          canvas.drawOval(
+            Rect.fromCenter(center: center, width: 10, height: 8),
+            notes,
+          );
+        }
       case StickerSourceArt.camera:
         block(const Rect.fromLTWH(17, 8, 22, 12), 3, _black);
         block(const Rect.fromLTWH(5, 14, 46, 33), 7, _yellow);

@@ -30,7 +30,7 @@ abstract final class PeelType {
     );
   }
 
-  /// "Snap. Peel. Send." Headlines end in a full stop.
+  /// Display face for the occasional brand headline.
   static TextStyle display({Color? color}) => _interTight(
     size: 72,
     weight: FontWeight.w800,
@@ -39,12 +39,12 @@ abstract final class PeelType {
     color: color ?? PeelColors.ink,
   );
 
-  /// Screen titles such as "It's ready." (40–54 px in the design).
+  /// Page titles keep the bold face. Compact titles use the next weight down.
   static TextStyle title({double size = 40, Color? color}) => _interTight(
     size: size,
-    weight: FontWeight.w800,
-    height: 1.08,
-    trackingEm: -0.012,
+    weight: size < 34 ? FontWeight.w700 : FontWeight.w800,
+    height: 1.1,
+    trackingEm: -0.02,
     color: color ?? PeelColors.ink,
   );
 
@@ -62,7 +62,7 @@ abstract final class PeelType {
 
   static TextStyle label({Color? color}) => _interTight(
     size: 17,
-    weight: FontWeight.w800,
+    weight: FontWeight.w700,
     trackingEm: -0.008,
     color: color ?? PeelColors.ink,
   );
@@ -74,9 +74,9 @@ abstract final class PeelType {
     color: color ?? PeelColors.muted,
   );
 
-  /// Smallest text in the app is 13 px.
+  /// Secondary information. Small tags have their own style below.
   static TextStyle caption({Color? color}) => _interTight(
-    size: 13.5,
+    size: 15,
     weight: FontWeight.w500,
     height: 1.35,
     color: color ?? PeelColors.muted,

@@ -149,8 +149,8 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
         // Cap the preview at its keyboard-free size throughout the gesture.
         // As the keyboard retreats the scroll viewport reveals the tools
         // instead of first stretching the sticker into their space.
-        const inputSpace = 112.0;
-        const toolsSpace = 266.0;
+        const inputSpace = 88.0;
+        const toolsSpace = 260.0;
         final restingHeight = math.min(
           box.maxWidth,
           (box.maxHeight + covered - inputSpace - toolsSpace).clamp(
@@ -165,54 +165,66 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
         final showTools = inset == 0 || box.maxHeight > height + inputSpace;
         final side = height - 20;
         final large =
-            MediaQuery.textScalerOf(context).scale(13) > box.maxWidth / 18;
+            MediaQuery.textScalerOf(context).scale(17) > box.maxWidth / 19;
+        double position(double dy) => (_caption.centerY + dy).clamp(0.12, 0.9);
+        void move(double dy) => _set(_caption.copyWith(centerY: position(dy)));
+        String? describePosition(double dy) => _caption.isEmpty
+            ? null
+            : '${(position(dy) * 100).round()}% from top';
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SizedBox(
               height: height,
               child: Checkerboard(
-                child: Center(
-                  child: SizedBox.square(
-                    dimension: side,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onVerticalDragUpdate: _caption.isEmpty
-                          ? null
-                          : (d) => _set(
-                              _caption.copyWith(
-                                centerY: (_caption.centerY + d.delta.dy / side)
-                                    .clamp(0.12, 0.9),
-                              ),
-                            ),
-                      // A stable canvas keeps the cached caption valid
-                      // while the keyboard changes the preview scale.
-                      child: FittedBox(
-                        child: SizedBox.square(
-                          dimension: restingHeight - 20,
-                          child: ClipRect(
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                if (photo != null)
-                                  RepaintBoundary(
-                                    child: CustomPaint(
-                                      painter: _PhotoPainter(photo.composition),
+                child: Semantics(
+                  label: _caption.isEmpty ? 'Sticker preview' : 'Text position',
+                  value: describePosition(0),
+                  increasedValue: describePosition(0.05),
+                  decreasedValue: describePosition(-0.05),
+                  onIncrease: _caption.isEmpty ? null : () => move(0.05),
+                  onDecrease: _caption.isEmpty ? null : () => move(-0.05),
+                  child: Center(
+                    child: SizedBox.square(
+                      dimension: side,
+                      child: GestureDetector(
+                        behavior: HitTestBehavior.opaque,
+                        onVerticalDragUpdate: _caption.isEmpty
+                            ? null
+                            : (d) => move(d.delta.dy / side),
+                        // A stable canvas keeps the cached caption valid
+                        // while the keyboard changes the preview scale.
+                        child: FittedBox(
+                          child: SizedBox.square(
+                            dimension: restingHeight - 20,
+                            child: ClipRect(
+                              child: Stack(
+                                fit: StackFit.expand,
+                                children: [
+                                  if (photo != null)
+                                    RepaintBoundary(
+                                      child: CustomPaint(
+                                        painter: _PhotoPainter(
+                                          photo.composition,
+                                        ),
+                                      ),
+                                    )
+                                  else if (_videoFrame != null && video != null)
+                                    ClipRSuperellipse(
+                                      borderRadius: BorderRadius.circular(
+                                        (restingHeight - 20) * 0.11,
+                                      ),
+                                      child: VideoFramePreview(
+                                        frame: _videoFrame,
+                                        draft: video,
+                                        showCaption: false,
+                                      ),
                                     ),
-                                  )
-                                else if (_videoFrame != null && video != null)
-                                  ClipRSuperellipse(
-                                    borderRadius: BorderRadius.circular(
-                                      (restingHeight - 20) * 0.11,
-                                    ),
-                                    child: VideoFramePreview(
-                                      frame: _videoFrame,
-                                      draft: video,
-                                      showCaption: false,
-                                    ),
+                                  CustomPaint(
+                                    painter: CaptionPainter(_caption),
                                   ),
-                                CustomPaint(painter: CaptionPainter(_caption)),
-                              ],
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -222,15 +234,7 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
-            Text(
-              _caption.isEmpty
-                  ? 'Type to preview your text'
-                  : 'Drag text up or down',
-              style: PeelType.caption(),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 16),
             TextField(
               controller: _text,
               maxLength: _maxLength,
@@ -239,7 +243,7 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
               style: PeelType.body(color: PeelColors.ink)
                   .copyWith(fontWeight: FontWeight.w600),
               decoration: InputDecoration(
-                hintText: 'Your text',
+                hintText: 'Type your text',
                 hintStyle: PeelType.body(),
                 filled: true,
                 fillColor: PeelColors.surface,
@@ -270,7 +274,7 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
               onChanged: (v) => _set(_caption.copyWith(text: v)),
             ),
             if (showTools) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
@@ -337,8 +341,8 @@ class _TextEditorScreenState extends ConsumerState<TextEditorScreen> {
               PeelSegmented<CaptionSize>(
                 semanticLabel: 'Text size',
                 options: const [
-                  SegmentOption(CaptionSize.regular, 'Regular size'),
-                  SegmentOption(CaptionSize.big, 'Big'),
+                  SegmentOption(CaptionSize.regular, 'Regular'),
+                  SegmentOption(CaptionSize.big, 'Large'),
                 ],
                 selected: _caption.size,
                 onChanged: (v) => _set(_caption.copyWith(size: v)),
@@ -385,35 +389,26 @@ class _FontTile extends StatelessWidget {
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
-        color: PeelColors.surface,
+        color: selected ? PeelColors.ink : PeelColors.surface,
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(18),
-          side: BorderSide(
-            color: selected ? PeelColors.ink : PeelColors.surface,
-            width: 2,
-          ),
         ),
         child: InkWell(
           borderRadius: BorderRadius.circular(18),
           onTap: onTap,
           child: Container(
-            constraints: const BoxConstraints(minHeight: 68),
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(
-                  'Aa',
-                  textScaler: TextScaler.noScaling,
-                  style: font.style(size: 24, color: PeelColors.ink),
+            constraints: const BoxConstraints(minHeight: 52),
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 12),
+            alignment: Alignment.center,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                font.uppercase ? font.label.toUpperCase() : font.label,
+                style: font.style(
+                  size: font == CaptionFont.classy ? 22 : 18,
+                  color: selected ? PeelColors.surface : PeelColors.ink,
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  font.label,
-                  style: PeelType.caption(color: PeelColors.mutedStrong)
-                      .copyWith(fontSize: 13, fontWeight: FontWeight.w600),
-                ),
-              ],
+              ),
             ),
           ),
         ),

@@ -86,29 +86,55 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Unimpressed face, nope'), findsOneWidget);
     expect(find.text('Sound stickers'), findsOneWidget);
-    expect(find.text('No account. Photos stay on your phone.'), findsOneWidget);
+    expect(find.byTooltip('Settings').hitTestable(), findsOneWidget);
   });
 
-  testWidgets(
-    'the sound shortcut explains the steps before choosing a source',
-    (tester) async {
-      await pumpApp(tester);
+  testWidgets('the sound shortcut offers an uncluttered source picker', (
+    tester,
+  ) async {
+    await pumpApp(tester);
 
-      await tester.tap(find.text('Sound stickers'));
-      await tester.pumpAndSettle();
+    await tester.tap(find.text('Sound stickers'));
+    await tester.pumpAndSettle();
 
-      expect(find.text('Stickers with sound.'), findsOneWidget);
-      expect(find.text('Take a new photo'), findsOneWidget);
-      await tester.fling(
-        find.text('Choose a video').last,
-        const Offset(0, 140),
-        1250,
-      );
-      await tester.pumpAndSettle();
-      expect(find.byType(BottomSheet), findsNothing);
-      expect(find.text('Sound stickers').hitTestable(), findsOneWidget);
-    },
-  );
+    expect(find.text('Sound sticker'), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(BottomSheet),
+        matching: find.text('Camera'),
+      ),
+      findsOneWidget,
+    );
+    await tester.fling(
+      find.text('Choose a video').last,
+      const Offset(0, 140),
+      1250,
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Sound stickers').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('touch controls keep spoken names without long-press bubbles', (
+    tester,
+  ) async {
+    await pumpApp(tester);
+    final settings = find.byTooltip('Settings');
+    final target = tester.getSize(
+      find.ancestor(of: settings, matching: find.byType(IconButton)),
+    );
+    expect(target.shortestSide, greaterThanOrEqualTo(PeelSpace.minTouch));
+    expect(
+      tester.getSemantics(settings).getSemanticsData().tooltip,
+      'Settings',
+    );
+    final touch = await tester.startGesture(tester.getCenter(settings));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Settings', findRichText: true), findsNothing);
+    await touch.cancel();
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('with stickers, home becomes My stickers', (tester) async {
     await pumpApp(
@@ -126,10 +152,7 @@ void main() {
     // Sending opens the waiting stickers, all ticked, ready for one pack.
     await tester.tap(find.text('Add to WhatsApp'));
     await tester.pumpAndSettle();
-    expect(
-      find.text('Choose which stickers to add to WhatsApp.'),
-      findsOneWidget,
-    );
+    expect(find.text('Pick stickers'), findsOneWidget);
     expect(find.text('Add 2 to a pack'), findsOneWidget);
     expect(find.text('New sticker'), findsOneWidget);
     expect(find.byIcon(Icons.volume_up_rounded), findsOneWidget);
@@ -140,7 +163,7 @@ void main() {
     await tester.tap(find.text('Add to WhatsApp'));
     await tester.pumpAndSettle();
     expect(find.text('Get WhatsApp').hitTestable(), findsOneWidget);
-    expect(find.text('Pick stickers.'), findsNothing);
+    expect(find.text('Pick stickers'), findsNothing);
     expect(find.text('Save to Photos'), findsOneWidget);
   });
 
@@ -161,9 +184,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text('Settings'), findsOneWidget);
-    expect(find.text('Your photos stay on this phone'), findsOneWidget);
+    expect(find.text('Privacy'), findsOneWidget);
 
-    await tester.tap(find.text('Your photos stay on this phone'));
+    await tester.tap(find.text('Privacy'));
     await tester.pumpAndSettle();
     expect(find.text('Everything happens on your phone'), findsOneWidget);
   });
@@ -209,14 +232,14 @@ void main() {
         .go(Routes.homeNewSticker);
     await tester.pumpAndSettle();
     expect(find.byType(HomeScreen), findsOneWidget);
-    expect(find.text('New sticker.'), findsOneWidget);
+    expect(find.text('New sticker'), findsOneWidget);
     await tester.fling(
       find.text('Choose a photo').last,
       const Offset(0, 190),
       1200,
     );
     await tester.pumpAndSettle();
-    expect(find.text('New sticker.'), findsNothing);
+    expect(find.text('New sticker'), findsNothing);
     expect(find.byType(HomeScreen), findsOneWidget);
   });
 
@@ -253,8 +276,8 @@ void main() {
     await tester.pumpAndSettle();
     final listTop = tester.getTopLeft(find.byType(CustomScrollView)).dy;
     expect(
-      tester.getTopLeft(find.text('TODAY')).dy - listTop,
-      closeTo(8 + (32 - tester.getSize(find.text('TODAY')).height) / 2, 2),
+      tester.getTopLeft(find.text('Today')).dy - listTop,
+      closeTo(8 + (32 - tester.getSize(find.text('Today')).height) / 2, 2),
     );
   });
 }

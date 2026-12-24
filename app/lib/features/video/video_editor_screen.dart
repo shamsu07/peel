@@ -345,7 +345,14 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
     final centred = d.crop == centeredCrop(d.info);
     final editing = d.editing != null;
     return EditorScaffold(
-      title: editing ? 'Edit video sticker' : 'Video sticker',
+      title: editing ? 'Edit sticker' : 'Video sticker',
+      trailing: centred
+          ? null
+          : RoundIconButton(
+              tooltip: 'Reset framing',
+              icon: Icons.center_focus_strong_rounded,
+              onPressed: () => _resetCrop(d),
+            ),
       action: editing ? 'Save changes' : 'Save sticker',
       onCommit: _save,
       onSaveCopy: editing ? () => _save(asCopy: true) : null,
@@ -369,34 +376,31 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
       body: (context, box) {
         final side = math.min(
           box.maxWidth,
-          (box.maxHeight - 352).clamp(192.0, 340.0),
+          (box.maxHeight - 306).clamp(192.0, 420.0),
         );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Center(
-              child: _CropPreview(
-                side: side,
-                draft: d,
-                player: player,
-                failed: _previewFailed,
-                onPan: (crop) => _update((d) => d.copyWith(crop: crop)),
-                onReset: () => _resetCrop(d),
+              child: Semantics(
+                image: true,
+                label: editing ? 'Saved video clip' : 'Video preview',
+                hint: 'Pinch to zoom, drag to move, double-tap to reset.',
+                child: _CropPreview(
+                  side: side,
+                  draft: d,
+                  player: player,
+                  failed: _previewFailed,
+                  onPan: (crop) => _update((d) => d.copyWith(crop: crop)),
+                  onReset: () => _resetCrop(d),
+                ),
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              editing
-                  ? 'Pinch to zoom · Drag to move within the saved clip'
-                  : 'Pinch to zoom · Drag to move',
-              style: PeelType.caption(),
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 10),
+            const SizedBox(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                if (box.maxWidth - 168 <
+                if (box.maxWidth - (d.sound == null ? 56 : 112) <
                     MediaQuery.textScalerOf(context).scale(15) * 4.5 + 54)
                   RoundIconButton(
                     tooltip: d.caption == null ? 'Add text' : 'Edit text',
@@ -411,12 +415,6 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
                       onPressed: _text,
                     ),
                   ),
-                const SizedBox(width: 8),
-                RoundIconButton(
-                  tooltip: 'Reset framing',
-                  icon: Icons.center_focus_strong_rounded,
-                  onPressed: centred ? null : () => _resetCrop(d),
-                ),
                 if (d.sound != null) ...[
                   const SizedBox(width: 8),
                   RoundIconButton(
@@ -447,7 +445,7 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 18),
             ValueListenableBuilder<VideoPlayerValue>(
               valueListenable: player ?? _noPlayer,
               builder: (context, value, _) => SoundTrimmer(
@@ -473,7 +471,25 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
                 },
               ),
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 6),
+            _QualityRow(
+              quality: quality,
+              shortened: _beforeShorten != null,
+              onToggle: () {
+                final old = _beforeShorten;
+                _beforeShorten = old == null
+                    ? (d.lengthMs, d.fitToSound)
+                    : null;
+                _update(
+                  (d) => d.copyWith(
+                    lengthMs: old?.$1 ?? 4000,
+                    fitToSound: old?.$2 ?? false,
+                  ),
+                  seek: true,
+                );
+              },
+            ),
+            const SizedBox(height: 14),
             PeelSegmented<VideoSoundMode>(
               semanticLabel: 'Sticker sound',
               options: [
@@ -496,8 +512,8 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
                 _restartVoice();
               },
             ),
-            const SizedBox(height: 8),
-            if (mode == VideoSoundMode.replace)
+            if (mode == VideoSoundMode.replace) ...[
+              const SizedBox(height: 12),
               _SoundPanel(
                 draft: d,
                 onRecordAgain: () => _newSound(d, start: SoundStart.record),
@@ -518,37 +534,8 @@ class _VideoEditorScreenState extends ConsumerState<VideoEditorScreen> {
                     seek: true,
                   );
                 },
-              )
-            else
-              Text(
-                switch (mode) {
-                  VideoSoundMode.original =>
-                    'Your sticker keeps the clip’s sound.',
-                  _ when !original =>
-                    'This clip has no audio. You can add your own.',
-                  _ => 'Your sticker will be silent.',
-                },
-                textAlign: TextAlign.center,
-                style: PeelType.caption(),
               ),
-            const SizedBox(height: 10),
-            _QualityRow(
-              quality: quality,
-              shortened: _beforeShorten != null,
-              onToggle: () {
-                final old = _beforeShorten;
-                _beforeShorten = old == null
-                    ? (d.lengthMs, d.fitToSound)
-                    : null;
-                _update(
-                  (d) => d.copyWith(
-                    lengthMs: old?.$1 ?? 4000,
-                    fitToSound: old?.$2 ?? false,
-                  ),
-                  seek: true,
-                );
-              },
-            ),
+            ],
           ],
         );
       },
@@ -715,12 +702,17 @@ class _QualityRow extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 8,
       children: [
-        Text(info, style: PeelType.caption(color: PeelColors.mutedStrong)),
+        Text(
+          info,
+          style: PeelType.body(color: PeelColors.mutedStrong)
+              .copyWith(fontSize: 16, fontWeight: FontWeight.w500),
+        ),
         if (long || shortened)
           TextButton(
             style: TextButton.styleFrom(
               foregroundColor: PeelColors.ink,
               backgroundColor: PeelColors.surface,
+              textStyle: PeelType.button(),
               minimumSize: const Size(0, PeelSpace.minTouch),
             ),
             onPressed: onToggle,
@@ -758,8 +750,8 @@ class _SoundPanel extends StatelessWidget {
         MediaQuery.sizeOf(context).width < 390;
     final record = SecondaryPillButton(
       label: sound.origin == SoundOrigin.recording ? 'Record again' : 'Record',
-      background: pair.fill,
-      foreground: pair.ink,
+      background: PeelColors.paper,
+      foreground: PeelColors.ink,
       leading: const Icon(Icons.mic_rounded, size: 18),
       onPressed: onRecordAgain,
     );
@@ -768,8 +760,8 @@ class _SoundPanel extends StatelessWidget {
         SoundOrigin.file || SoundOrigin.video => 'Pick another',
         _ => 'Pick a sound',
       },
-      background: pair.fill,
-      foreground: pair.ink,
+      background: PeelColors.paper,
+      foreground: PeelColors.ink,
       leading: Icon(
         sound.origin == SoundOrigin.video
             ? Icons.movie_rounded
@@ -814,7 +806,7 @@ class _SoundPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 10),
-          _FitRow(draft: draft, pair: pair, onChanged: onFitChanged),
+          _FitRow(draft: draft, onChanged: onFitChanged),
           const SizedBox(height: 12),
           if (compact) ...[
             record,
@@ -840,14 +832,9 @@ String _s(int ms) => '${(ms / 1000).toStringAsFixed(1)} s';
 /// under a sound longer than the video); off, the sound is cut to the clip
 /// and silence fills the rest. The line under it says which, in numbers.
 class _FitRow extends StatelessWidget {
-  const _FitRow({
-    required this.draft,
-    required this.pair,
-    required this.onChanged,
-  });
+  const _FitRow({required this.draft, required this.onChanged});
 
   final VideoDraft draft;
-  final InkPair pair;
   final ValueChanged<bool> onChanged;
 
   @override
@@ -856,38 +843,47 @@ class _FitRow extends StatelessWidget {
     final clip = draft.lengthMs;
     final detail = switch (draft.fitToSound) {
       true when draft.clipLoopsUnderSound =>
-        'Sound ${_s(sound)}. The ${_s(clip)} video loops under it.',
-      _ when (sound - clip).abs() < 50 => 'Clip and sound: ${_s(clip)}',
-      true => 'Clip and sound: ${_s(clip)}',
-      false when sound < clip =>
-        'Sound ${_s(sound)}, then quiet to ${_s(clip)}',
-      false => 'Sound cut to the clip’s ${_s(clip)}',
+        '${_s(clip)} clip loops for ${_s(sound)}',
+      _ when (sound - clip).abs() < 50 => null,
+      true => null,
+      false when sound < clip => 'Silent after ${_s(sound)}',
+      false => 'Sound trimmed to ${_s(clip)}',
     };
     return MergeSemantics(
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Match clip to sound',
-                  style: PeelType.label().copyWith(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w700,
-                  ),
+      child: InkWell(
+        onTap: () => onChanged(!draft.fitToSound),
+        borderRadius: BorderRadius.circular(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: PeelSpace.minTouch),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Match clip to sound',
+                      style: PeelType.button(color: PeelColors.ink),
+                    ),
+                    if (detail != null)
+                      Text(
+                        detail,
+                        style: PeelType.body().copyWith(fontSize: 16),
+                      ),
+                  ],
                 ),
-                Text(detail, style: PeelType.caption()),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              Switch.adaptive(
+                value: draft.fitToSound,
+                activeTrackColor: PeelColors.dark
+                    ? PeelColors.electric
+                    : PeelColors.ink,
+                onChanged: onChanged,
+              ),
+            ],
           ),
-          const SizedBox(width: 8),
-          Switch.adaptive(
-            value: draft.fitToSound,
-            activeTrackColor: pair.ink,
-            onChanged: onChanged,
-          ),
-        ],
+        ),
       ),
     );
   }

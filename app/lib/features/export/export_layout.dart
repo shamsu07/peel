@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/design/tokens.dart';
+import '../../core/design/typography.dart';
 import '../../core/widgets/pill_buttons.dart';
 import '../../library/sticker_record.dart';
 import 'sticker_actions.dart';
@@ -69,6 +70,73 @@ class ExportLayout extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Let the sticker fill the available space on tall phones. Keep the
+/// result and any next step together, including when text wraps.
+class ExportResult extends StatelessWidget {
+  const ExportResult({
+    super.key,
+    required this.title,
+    required this.detail,
+    this.sticker,
+    this.animate = false,
+    this.frame,
+  });
+
+  final String title;
+  final Widget detail;
+  final Widget Function(double size)? sticker;
+  final bool animate;
+  final Widget Function(Widget child)? frame;
+
+  @override
+  Widget build(BuildContext context) {
+    final screen = MediaQuery.sizeOf(context);
+    final compact = screen.height < 700;
+    final size = (screen.height * 0.30)
+        .clamp(128.0, 268.0)
+        .clamp(0.0, screen.width * 0.68);
+    final entrance = animate && !MediaQuery.disableAnimationsOf(context);
+    final preview = sticker == null
+        ? null
+        : Center(
+            child: TweenAnimationBuilder<double>(
+              duration: entrance
+                  ? const Duration(milliseconds: 380)
+                  : Duration.zero,
+              tween: Tween(begin: entrance ? 0 : 1, end: 1),
+              curve: Curves.easeOutBack,
+              builder: (_, t, child) => Transform.rotate(
+                angle: -0.15 + 0.11 * t,
+                child: Transform.scale(scale: 0.86 + 0.14 * t, child: child),
+              ),
+              child: sticker!(size),
+            ),
+          );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (preview != null) ...[
+          frame?.call(preview) ?? preview,
+          SizedBox(height: compact ? 20 : 32),
+        ],
+        Semantics(
+          header: true,
+          child: Text(
+            title,
+            textAlign: TextAlign.center,
+            textScaler: MediaQuery.textScalerOf(context)
+                .clamp(maxScaleFactor: 1.4),
+            style: PeelType.title(size: compact ? 30 : 34)
+                .copyWith(fontWeight: FontWeight.w700),
+          ),
+        ),
+        const SizedBox(height: 12),
+        detail,
+      ],
     );
   }
 }

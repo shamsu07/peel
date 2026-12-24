@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/design/tokens.dart';
@@ -38,7 +36,7 @@ class SelectionHeader extends StatelessWidget {
             liveRegion: true,
             child: Text(
               '$count selected',
-              style: PeelType.label(),
+              style: PeelType.label().copyWith(fontWeight: FontWeight.w600),
               textAlign: TextAlign.center,
             ),
           ),
@@ -102,7 +100,10 @@ class SelectionActions extends StatelessWidget {
                     child: Text(
                       hint,
                       textAlign: TextAlign.center,
-                      style: PeelType.caption(),
+                      style: PeelType.body().copyWith(
+                        fontSize: 16,
+                        height: 1.2,
+                      ),
                     ),
                   ),
                 ),
@@ -124,7 +125,7 @@ class SelectionActions extends StatelessWidget {
                     onPressed: busy ? null : delete,
                     icon: const Icon(Icons.delete_outline_rounded),
                     style: IconButton.styleFrom(
-                      backgroundColor: PeelColors.closeFill,
+                      backgroundColor: PeelColors.surface,
                       foregroundColor: PeelColors.danger,
                       fixedSize: const Size.square(58),
                     ),
@@ -147,10 +148,13 @@ Future<DeleteChoice?> confirmDeletion(
   BuildContext context,
   int count, {
   PackEntry? pack,
+  bool hasSentStickers = false,
 }) {
   final stickers = '$count sticker${count == 1 ? '' : 's'}';
-  final warning = Platform.isIOS
-      ? ' WhatsApp keeps its copy. To remove it, manage your sticker packs in WhatsApp.'
+  final warning =
+      Theme.of(context).platform == TargetPlatform.iOS &&
+          (pack?.everSent == true || hasSentStickers)
+      ? ' WhatsApp keeps its copy.'
       : '';
   var removeStickers = pack == null;
   return showPeelSheet<DeleteChoice>(
@@ -159,7 +163,7 @@ Future<DeleteChoice?> confirmDeletion(
       builder: (context, setState) => PeelSheet(
         title: pack == null ? 'Delete $stickers?' : 'Delete pack?',
         subtitle: pack == null
-            ? 'This removes the selected stickers from Peel and their packs.$warning'
+            ? 'Removes them from your library and packs.$warning'
             : '“${pack.name}” will be removed from Peel.$warning',
         child: Column(
           children: [
@@ -167,12 +171,12 @@ Future<DeleteChoice?> confirmDeletion(
               CheckboxListTile(
                 contentPadding: EdgeInsets.zero,
                 controlAffinity: ListTileControlAffinity.leading,
-                title: Text('Delete $stickers too', style: PeelType.label()),
-                subtitle: Text(
-                  removeStickers
-                      ? 'Also remove from your library.'
-                      : 'Keep in your library.',
-                  style: PeelType.caption(),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(PeelRadii.control),
+                ),
+                title: Text(
+                  'Delete $stickers too',
+                  style: PeelType.label().copyWith(fontWeight: FontWeight.w600),
                 ),
                 value: removeStickers,
                 onChanged: (v) => setState(() => removeStickers = v == true),

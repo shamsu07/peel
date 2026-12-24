@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
@@ -22,6 +21,7 @@ import '../export/sticker_actions.dart';
 import '../export/sticker_image.dart';
 import '../home/home_header.dart';
 import 'date_scrubber.dart';
+import 'library_action.dart';
 import 'library_controls.dart';
 import 'lifecycle_actions.dart';
 import 'pack_shelf.dart';
@@ -187,12 +187,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
             await store.renamePack(pack.identifier, name);
             await library.reload();
             if (mounted) {
-              showPeelSnack(
-                context,
-                Platform.isIOS
-                    ? 'Renamed in Peel. The copy already in WhatsApp keeps its name.'
-                    : 'Pack renamed.',
-              );
+              showPeelSnack(context, 'Pack renamed.');
             }
           case _PackAction.delete:
             final choice = await confirmDeletion(
@@ -229,7 +224,11 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
 
   Future<void> _deleteSelected(List<StickerRecord> records) =>
       _runAction(() async {
-        final choice = await confirmDeletion(context, records.length);
+        final choice = await confirmDeletion(
+          context,
+          records.length,
+          hasSentStickers: records.any((r) => r.sentToWhatsApp),
+        );
         if (!mounted || choice != DeleteChoice.stickers) return;
         await deleteWithUndo(context, ref, records);
         if (mounted) _cancelSelection();
@@ -364,7 +363,6 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         ? null
         : PendingStickersAction(
             waiting: waiting,
-            showDot: mixed,
             sending: _busy,
             send: () => _sendNew(waiting),
             // Above the stickers, it must not push them off the screen.
@@ -453,8 +451,15 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
                     horizontal: PeelSpace.gutter,
                   ),
                   child: InputChip(
-                    label: Text('${_filter.label} · ${visible.length}'),
-                    labelStyle: PeelType.caption(color: PeelColors.ink),
+                    label: Text(
+                      '${_filter.label} · ${visible.length}',
+                      semanticsLabel:
+                          '${_filter.semanticLabel}, ${visible.length}',
+                    ),
+                    labelStyle: PeelType.label().copyWith(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
                     backgroundColor: PeelColors.surface,
                     side: BorderSide.none,
                     shape: const StadiumBorder(),
@@ -556,7 +561,7 @@ class _SectionLabel extends StatelessWidget {
   const _SectionLabel(this.text);
 
   static double height(BuildContext context) =>
-      16 + math.max(32, MediaQuery.textScalerOf(context).scale(14) * 1.35);
+      16 + math.max(32, MediaQuery.textScalerOf(context).scale(17) * 1.25);
 
   final String text;
 
@@ -566,30 +571,18 @@ class _SectionLabel extends StatelessWidget {
       height: height(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: PeelSpace.gutter),
-        child: Row(
-          children: [
-            ConstrainedBox(
-              constraints: BoxConstraints(
-                maxWidth: MediaQuery.sizeOf(context).width * .73,
-              ),
-              child: Semantics(
-                header: true,
-                child: Text(
-                  text.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: PeelType.caption(color: PeelColors.mutedStrong)
-                      .copyWith(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.7,
-                      ),
-                ),
-              ),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Semantics(
+            header: true,
+            child: Text(
+              text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: PeelType.label(color: PeelColors.mutedStrong)
+                  .copyWith(fontWeight: FontWeight.w600, height: 1.25),
             ),
-            const SizedBox(width: 12),
-            Expanded(child: Divider(color: PeelColors.hairline, height: 1)),
-          ],
+          ),
         ),
       ),
     ),
@@ -608,17 +601,10 @@ Future<_PackAction?> _showPackSheet(
 }) {
   final n = stickers.length;
   final isIOS = Theme.of(context).platform == TargetPlatform.iOS;
+  final resend = resendAction(isIOS: isIOS, changed: pack.hasLocalChanges);
   final status =
       packNotice(pack, isIOS: isIOS) ??
       (isIOS ? 'Sent to WhatsApp' : 'In WhatsApp');
-  ButtonStyle actionStyle(Color ink) => TextButton.styleFrom(
-    minimumSize: const Size.square(PeelSpace.minTouch),
-    foregroundColor: ink,
-    textStyle: PeelType.caption().copyWith(
-      fontSize: 15,
-      fontWeight: FontWeight.w700,
-    ),
-  );
   return showPeelSheet<_PackAction>(
     context,
     (ctx) => ConstrainedBox(
@@ -631,40 +617,36 @@ Future<_PackAction?> _showPackSheet(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (isIOS) ...[
-              const PeelNote(
-                text: 'WhatsApp keeps its own copy. Adding this pack again sends a new copy.',
-              ),
-              const SizedBox(height: 12),
-            ],
-            SecondaryPillButton(
-              label: isIOS && pack.hasLocalChanges
-                  ? 'Send updated pack'
-                  : 'Add again to WhatsApp',
-              background: PeelPairs.mint.fill,
-              foreground: PeelPairs.mint.ink,
-              leading: const Icon(Icons.add_rounded, size: 20),
+            PrimaryPillButton(
+              label: resend.label,
+              leading: const Icon(Icons.refresh_rounded, size: 21),
               onPressed: () => Navigator.of(ctx).pop(_PackAction.addAgain),
             ),
-            const SizedBox(height: 8),
-            Wrap(
-              alignment: WrapAlignment.spaceEvenly,
+            if (resend.notice case final notice?) ...[
+              const SizedBox(height: 8),
+              Text(
+                notice,
+                textAlign: TextAlign.center,
+                style: PeelType.body().copyWith(fontSize: 16),
+              ),
+            ],
+            const SizedBox(height: 16),
+            LibraryActionGroup(
               children: [
-                TextButton.icon(
-                  icon: const Icon(Icons.edit_outlined, size: 20),
-                  label: const Text('Rename pack'),
-                  style: actionStyle(PeelColors.ink),
-                  onPressed: () => Navigator.of(ctx).pop(_PackAction.rename),
+                LibraryActionRow(
+                  icon: Icons.edit_outlined,
+                  label: 'Rename pack',
+                  onTap: () => Navigator.of(ctx).pop(_PackAction.rename),
                 ),
-                TextButton.icon(
-                  icon: const Icon(Icons.delete_outline_rounded, size: 20),
-                  label: const Text('Delete pack'),
-                  style: actionStyle(PeelColors.danger),
-                  onPressed: () => Navigator.of(ctx).pop(_PackAction.delete),
+                LibraryActionRow(
+                  icon: Icons.delete_outline_rounded,
+                  label: 'Delete pack',
+                  destructive: true,
+                  onTap: () => Navigator.of(ctx).pop(_PackAction.delete),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
+            const SizedBox(height: 20),
             GridView.count(
               primary: false,
               physics: const NeverScrollableScrollPhysics(),
@@ -719,20 +701,20 @@ class StickerTile extends StatelessWidget {
         ? (MediaQuery.sizeOf(context).height * .36).clamp(162.0, 310.0)
         : null;
     final hasBadge = moving || record.hasSound;
-    final swatch = featured
-        ? PeelColors.surface
-        : Color.lerp(PeelColors.paper, PeelColors.surface, 0.72)!;
+    final swatch = selected == true
+        ? Color.lerp(PeelColors.surface, PeelColors.ink, 0.08)!
+        : PeelColors.surface;
     final shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(featured ? 36 : 22),
       side: selected == true
-          ? BorderSide(color: PeelColors.ink, width: 3)
+          ? BorderSide(color: PeelColors.ink, width: 2)
           : BorderSide.none,
     );
     final art = Stack(
       fit: StackFit.expand,
       children: [
         Padding(
-          padding: EdgeInsets.all(featured ? 14 : 5),
+          padding: EdgeInsets.all(featured ? 14 : 7),
           child: StickerImage(
             record,
             size: preview,
@@ -744,9 +726,9 @@ class StickerTile extends StatelessWidget {
             left: featured ? 16 : 6,
             bottom: featured ? 10 : 6,
             child: DecoratedBox(
-              decoration: const ShapeDecoration(
-                shape: StadiumBorder(),
-                color: Color(0xd916161c),
+              decoration: ShapeDecoration(
+                shape: const StadiumBorder(),
+                color: PeelColors.surface.withValues(alpha: .94),
               ),
               child: Padding(
                 padding: const EdgeInsets.all(4),
@@ -754,16 +736,16 @@ class StickerTile extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     if (moving)
-                      const Icon(
+                      Icon(
                         Icons.play_arrow_rounded,
-                        size: 14,
-                        color: PeelColors.white,
+                        size: 15,
+                        color: PeelColors.ink,
                       ),
                     if (record.hasSound)
-                      const Icon(
+                      Icon(
                         Icons.volume_up_rounded,
-                        size: 14,
-                        color: PeelColors.white,
+                        size: 15,
+                        color: PeelColors.ink,
                       ),
                   ],
                 ),
@@ -778,7 +760,10 @@ class StickerTile extends StatelessWidget {
               decoration: BoxDecoration(
                 color: selected! ? PeelColors.ink : PeelColors.surface,
                 shape: BoxShape.circle,
-                border: Border.all(color: PeelColors.ink, width: 2),
+                border: Border.all(
+                  color: selected! ? PeelColors.surface : PeelColors.muted,
+                  width: 2,
+                ),
               ),
               child: SizedBox.square(
                 dimension: 20,
@@ -797,7 +782,7 @@ class StickerTile extends StatelessWidget {
             right: 7,
             top: 7,
             child: Semantics(
-              label: LibraryFilter.waiting.label,
+              label: LibraryFilter.waiting.semanticLabel,
               child: Container(
                 width: 12,
                 height: 12,

@@ -67,7 +67,7 @@ class HomeScreen extends ConsumerWidget {
           builder: (context, constraints) {
             final height = constraints.maxHeight;
             final compact = height < 670;
-            final artHeight = (height - 482).clamp(130.0, 276.0);
+            final artHeight = (height - 398).clamp(138.0, 302.0);
             return SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: PeelSpace.gutter),
               child: Center(
@@ -92,7 +92,7 @@ class HomeScreen extends ConsumerWidget {
                               height: artHeight,
                               child: const SampleSticker(),
                             ),
-                            SizedBox(height: compact ? 10 : 20),
+                            SizedBox(height: compact ? 14 : 26),
                             Semantics(
                               header: true,
                               child: FittedBox(
@@ -100,17 +100,9 @@ class HomeScreen extends ConsumerWidget {
                                 child: Text(
                                   'Make a sticker.',
                                   style: PeelType.title(
-                                    size: compact ? 38 : 46,
+                                    size: compact ? 36 : 43,
                                   ),
                                 ),
-                              ),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              'Add text or sound. Share on WhatsApp.',
-                              textAlign: TextAlign.center,
-                              style: PeelType.body().copyWith(
-                                fontSize: compact ? 15 : 17,
                               ),
                             ),
                           ],
@@ -131,10 +123,10 @@ class HomeScreen extends ConsumerWidget {
                             label: 'Choose a video',
                             onTap: () => startVideo(context, ref),
                           ),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 12),
                           Wrap(
                             alignment: WrapAlignment.center,
-                            spacing: compact ? 0 : 8,
+                            spacing: compact ? 4 : 16,
                             children: [
                               _Shortcut(
                                 icon: Icons.photo_camera_outlined,
@@ -153,14 +145,8 @@ class HomeScreen extends ConsumerWidget {
                               ),
                             ],
                           ),
+                          SizedBox(height: compact ? 8 : 18),
                         ],
-                      ),
-                      Padding(
-                        padding: EdgeInsets.only(
-                          top: compact ? 8 : 24,
-                          bottom: 16,
-                        ),
-                        child: const _PrivacyLine(),
                       ),
                     ],
                   ),
@@ -196,10 +182,12 @@ class _StartButton extends StatelessWidget {
           backgroundColor: primary ? PeelColors.ink : PeelColors.surface,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 10),
           minimumSize: const Size.fromHeight(66),
-          shape: const StadiumBorder(),
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(23),
+          ),
           textStyle: PeelType.label().copyWith(
             fontWeight: FontWeight.w700,
-            fontSize: 19,
+            fontSize: 18,
           ),
         ),
         onPressed: onTap,
@@ -209,7 +197,11 @@ class _StartButton extends StatelessWidget {
             const SizedBox(width: 12),
             Expanded(child: Text(label)),
             const SizedBox(width: 8),
-            const Icon(Icons.arrow_forward_rounded, size: 22),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: 24,
+              color: fg.withValues(alpha: 0.68),
+            ),
           ],
         ),
       ),
@@ -237,32 +229,10 @@ class _Shortcut extends StatelessWidget {
         minimumSize: const Size(48, 48),
         foregroundColor: PeelColors.ink,
         textStyle: PeelType.label().copyWith(
-          fontSize: 15,
+          fontSize: 16,
           fontWeight: FontWeight.w600,
         ),
       ),
     ),
   );
-}
-
-class _PrivacyLine extends StatelessWidget {
-  const _PrivacyLine();
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        Icon(Icons.lock_rounded, size: 15, color: PeelColors.muted),
-        const SizedBox(width: 8),
-        Flexible(
-          child: Text(
-            'No account. Photos stay on your phone.',
-            textAlign: TextAlign.center,
-            style: PeelType.caption().copyWith(fontSize: 13),
-          ),
-        ),
-      ],
-    );
-  }
 }

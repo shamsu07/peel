@@ -293,11 +293,7 @@ void main() {
         );
         await tap(tester, 'Add to WhatsApp');
         if (!wholePack) {
-          final stickers = find.descendant(
-            of: find.byType(BottomSheet),
-            matching: find.byType(StickerImage),
-          );
-          await tester.tap(stickers.last);
+          await tester.tap(find.bySemanticsLabel('Sticker 2'));
           await tester.pumpAndSettle();
         }
         await tap(tester, wholePack ? 'Add 2 to a pack' : 'Add 1 to a pack');
@@ -330,7 +326,7 @@ void main() {
     expect(find.text('Not in WhatsApp'), findsNothing);
     await tap(tester, pack.name);
     expect(find.text('1 sticker · Changes in Peel only'), findsOneWidget);
-    expect(find.textContaining('sends a new copy'), findsOneWidget);
+    expect(find.text('WhatsApp keeps both copies.'), findsOneWidget);
     await tap(tester, 'Send updated pack');
     expect(exporter.resent, pack.identifier);
     expect(tester.takeException(), isNull);
@@ -376,7 +372,7 @@ void main() {
     await _pump(tester, const HomeScreen(), [_sticker(1)], store: _Store());
     await tap(tester, 'Sticker details');
     await tap(tester, 'Change sound');
-    expect(find.text('Change sound.'), findsOneWidget);
+    expect(find.text('Change sound'), findsOneWidget);
     await tester.ensureVisible(find.text('Save as a copy'));
     await tester.pumpAndSettle();
     expect(find.text('Save as a copy').hitTestable(), findsOneWidget);
@@ -397,6 +393,29 @@ void main() {
     expect(find.text('Change sound'), findsNothing);
     expect(find.text('Move to another pack'), findsNothing);
     expect(find.text('Add again to WhatsApp'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('iPhone explains the WhatsApp copy once for direct deletion', (
+    tester,
+  ) async {
+    final store = _Store();
+    await _pump(
+      tester,
+      const HomeScreen(),
+      [_sticker(1, sent: true)],
+      packs: [_pack.copyWith(name: 'Pets')],
+      store: store,
+      platform: TargetPlatform.iOS,
+    );
+    await tap(tester, 'Sticker details');
+    expect(find.text('Sent in Pets'), findsOneWidget);
+    expect(find.text('Send a copy to WhatsApp'), findsOneWidget);
+    expect(find.text('WhatsApp keeps both copies.'), findsNothing);
+    await tap(tester, 'Delete sticker');
+    expect(find.textContaining('WhatsApp keeps its copy.'), findsOneWidget);
+    await tap(tester, 'Undo');
+    expect(store.undone, isTrue);
     expect(tester.takeException(), isNull);
   });
 
@@ -453,10 +472,14 @@ void main() {
         [_sticker(1, sent: true), _sticker(2, sent: true)],
         store: store,
         packs: [_pack.copyWith(name: 'Pets')],
+        platform: TargetPlatform.iOS,
       );
       await tap(tester, 'Packs');
       await tap(tester, 'Pets');
+      expect(find.text('Send a copy to WhatsApp'), findsOneWidget);
+      expect(find.text('WhatsApp keeps both copies.'), findsNothing);
       await tap(tester, 'Delete pack');
+      expect(find.textContaining('WhatsApp keeps its copy.'), findsOneWidget);
       expect(store.removed, isNull);
       expect(
         tester.widget<CheckboxListTile>(find.byType(CheckboxListTile)).value,
@@ -465,6 +488,7 @@ void main() {
       if (!keep) await tap(tester, 'Delete 2 stickers too');
       await tap(tester, keep ? 'Delete pack' : 'Delete pack and stickers');
       expect(store.kept, keep);
+      expect(find.textContaining('WhatsApp keeps its copy.'), findsNothing);
       expect(store.pack, _pack.identifier);
       await tap(tester, 'Undo');
       expect(store.undone, isTrue);
@@ -638,7 +662,7 @@ void main() {
         stickers,
         scale: scale,
       );
-      expect(find.text('TODAY'), findsNothing);
+      expect(find.text('Today'), findsNothing);
       expect(find.byType(StickerTile), findsOneWidget);
       await tester.ensureVisible(find.text('Sticker details'));
       await tester.pumpAndSettle();
@@ -805,10 +829,7 @@ void main() {
       expect(find.text('With sound · 3'), findsOneWidget);
       await tester.tap(find.text('Add to WhatsApp'));
       await tester.pumpAndSettle();
-      expect(
-        find.text('Choose which stickers to add to WhatsApp.'),
-        findsOneWidget,
-      );
+      expect(find.text('Pick stickers'), findsOneWidget);
       final picks = find.descendant(
         of: find.byType(BottomSheet),
         matching: find.byType(StickerImage),
@@ -846,6 +867,62 @@ void main() {
     await tester.tap(find.text('Stickers'));
     await tester.pumpAndSettle();
     expect(offset(), 0);
+  });
+
+  testWidgets('compact filter preserves the WhatsApp label for VoiceOver', (
+    tester,
+  ) async {
+    await _pump(tester, const HomeScreen(), [
+      _sticker(1),
+      _sticker(2, sent: true),
+      _sticker(3),
+    ], platform: TargetPlatform.iOS);
+    await tester.tap(find.byTooltip('Filter stickers'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.text('Not added')).semanticsLabel,
+      'Not added to WhatsApp',
+    );
+    await tap(tester, 'Not added');
+    expect(
+      tester.widget<Text>(find.text('Not added · 2')).semanticsLabel,
+      'Not added to WhatsApp, 2',
+    );
+    await tester.scrollUntilVisible(
+      find.byKey(const ValueKey('1')),
+      80,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widgetList<StickerTile>(find.byType(StickerTile))
+          .map((tile) => tile.record.id),
+      ['1', '3'],
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('mixed picker keeps separate selections at 2x on iPhone', (
+    tester,
+  ) async {
+    await _pump(tester, const HomeScreen(), [
+      _sticker(1),
+      _sticker(2, moving: true),
+      _sticker(3),
+    ], platform: TargetPlatform.iOS);
+    await tap(tester, 'Add 3 to WhatsApp');
+    expect(find.text('Photos and videos need separate packs.'), findsOneWidget);
+    expect(find.text('Add 2 to a pack'), findsOneWidget);
+    await tap(tester, 'Clear');
+    expect(find.text('Select stickers'), findsOneWidget);
+    await tap(tester, 'Videos (1)');
+    expect(find.text('Add 1 to a pack'), findsOneWidget);
+    await tap(tester, 'Photos (2)');
+    expect(find.text('Select stickers'), findsOneWidget);
+    await tap(tester, 'Select all');
+    expect(find.text('Add 2 to a pack'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a large batch starts at the pack limit and can be cleared', (

@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -138,16 +136,16 @@ class _NameSheetState extends State<_NameSheet> {
   @override
   Widget build(BuildContext context) {
     return PeelSheet(
-      title: widget.renaming ? 'Rename pack.' : 'Name your pack.',
+      title: widget.renaming ? 'Rename pack' : 'Name your pack',
       subtitle: widget.renaming
-          ? Platform.isIOS
-                ? 'The copy already in WhatsApp keeps its name.'
-                : 'Choose a new name for this pack.'
+          ? Theme.of(context).platform == TargetPlatform.iOS
+                ? 'The copy in WhatsApp keeps its name.'
+                : null
           : widget.moving
-          ? Platform.isIOS
+          ? Theme.of(context).platform == TargetPlatform.iOS
                 ? 'Stickers move in Peel. WhatsApp keeps earlier copies.'
-                : 'Stickers will leave their current packs and join this one.'
-          : 'You’ll find it under this name in WhatsApp.',
+                : 'Stickers will leave their current packs.'
+          : null,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -155,6 +153,25 @@ class _NameSheetState extends State<_NameSheet> {
             controller: _controller,
             autofocus: true,
             maxLength: PackStore.maxNameLength,
+            buildCounter:
+                (
+                  context, {
+                  required currentLength,
+                  required isFocused,
+                  maxLength,
+                }) {
+                  if (maxLength == null || maxLength - currentLength > 10) {
+                    return null;
+                  }
+                  return Text(
+                    '$currentLength/$maxLength',
+                    style: PeelType.caption(
+                      color: currentLength == maxLength
+                          ? PeelColors.ink
+                          : PeelColors.muted,
+                    ),
+                  );
+                },
             textCapitalization: TextCapitalization.words,
             textInputAction: TextInputAction.done,
             onSubmitted: (_) => _done(),
@@ -163,7 +180,8 @@ class _NameSheetState extends State<_NameSheet> {
                 setState(() => _missing = false);
               }
             },
-            style: PeelType.label().copyWith(fontSize: 18),
+            style: PeelType.body(color: PeelColors.ink)
+                .copyWith(fontSize: 18, fontWeight: FontWeight.w500),
             decoration: InputDecoration(
               filled: true,
               fillColor: PeelColors.paper,
@@ -171,14 +189,17 @@ class _NameSheetState extends State<_NameSheet> {
               errorText: _missing ? 'Enter a pack name.' : null,
               hintStyle: PeelType.label(color: PeelColors.mutedStrong)
                   .copyWith(fontSize: 18),
-              counterStyle: PeelType.caption(),
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 18,
+                vertical: 16,
+              ),
               border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(16),
+                borderRadius: BorderRadius.circular(PeelRadii.control),
                 borderSide: BorderSide.none,
               ),
               focusedBorder: OutlineInputBorder(
                 borderRadius: BorderRadius.circular(PeelRadii.control),
-                borderSide: BorderSide(color: PeelColors.ink, width: 2),
+                borderSide: BorderSide(color: PeelColors.ink, width: 1.5),
               ),
               suffixIcon: IconButton(
                 tooltip: 'Clear',
@@ -218,50 +239,53 @@ class _PackSheet extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final store = ref.watch(packStoreProvider).value;
-    final what = count == 1 ? 'this sticker' : 'these $count stickers';
+    final hint = switch ((moving, updatesMakeCopies)) {
+      (true, true) => 'Stickers move in Peel. WhatsApp keeps the old packs and adds a new copy.',
+      (false, true) => 'WhatsApp adds a new copy when you update a pack.',
+      (true, false) => 'Stickers will leave their current packs.',
+      (false, false) => null,
+    };
     return ConstrainedBox(
       constraints: BoxConstraints(
         maxHeight: MediaQuery.sizeOf(context).height * 0.85,
       ),
       child: PeelSheet(
-        title: moving ? 'Move to a pack.' : 'Add to a pack.',
-        subtitle: moving
-            ? 'Stickers move out of their current packs in Peel.'
-            : 'Pick a pack for $what, or start a new one.',
+        title: moving
+            ? count == 1
+                  ? 'Move sticker'
+                  : 'Move $count stickers'
+            : count == 1
+            ? 'Add to a pack'
+            : 'Add $count stickers',
+        subtitle: hint,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (updatesMakeCopies)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: Row(
-                  children: [
-                    Icon(Icons.info_rounded, size: 16, color: PeelColors.muted),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        'On iPhone, WhatsApp adds the pack again as a copy.',
-                        style: PeelType.caption().copyWith(fontSize: 13),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
             _PackRow(
               title: 'New pack',
-              detail: 'Start a separate pack',
-              icon: Icons.add_rounded,
+              cover: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: PeelColors.paper,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.add_rounded, color: PeelColors.ink),
+              ),
               onTap: () => Navigator.of(context).pop(_newPack),
             ),
-            for (final p in packs)
+            for (final p in packs) ...[
+              Divider(
+                indent: 62,
+                height: 1,
+                thickness: 0.5,
+                color: PeelColors.hairline,
+              ),
               _PackRow(
                 title: p.name,
                 detail:
                     '${p.userStickers.length} sticker${p.userStickers.length == 1 ? '' : 's'}',
-                pair: PeelPairs.forKey(p.identifier),
                 cover: store == null || p.userStickers.isEmpty
-                    ? null
+                    ? Icon(Icons.layers_outlined, color: PeelColors.muted)
                     : Image.file(
                         store.stickerFile(
                           p.identifier,
@@ -269,11 +293,16 @@ class _PackSheet extends ConsumerWidget {
                         ),
                         cacheWidth: 128,
                         fit: BoxFit.contain,
-                        errorBuilder: (_, _, _) => const SizedBox(),
+                        excludeFromSemantics: true,
+                        errorBuilder: (_, _, _) => Icon(
+                          Icons.layers_outlined,
+                          color: PeelColors.muted,
+                        ),
                       ),
                 onTap: () =>
                     Navigator.of(context).pop(PackChoice(p.identifier)),
               ),
+            ],
           ],
         ),
       ),
@@ -284,77 +313,51 @@ class _PackSheet extends ConsumerWidget {
 class _PackRow extends StatelessWidget {
   const _PackRow({
     required this.title,
-    required this.detail,
+    required this.cover,
     required this.onTap,
-    this.cover,
-    this.pair,
-    this.icon,
+    this.detail,
   });
 
   final String title;
-  final String detail;
+  final Widget cover;
   final VoidCallback onTap;
-
-  /// The pack's first sticker, on its colour.
-  final Widget? cover;
-  final InkPair? pair;
-  final IconData? icon;
+  final String? detail;
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 8),
-      child: Material(
-        color: PeelColors.paper,
-        shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(20),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(20),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
-            child: Row(
-              children: [
-                Container(
-                  width: 56,
-                  height: 56,
-                  padding: const EdgeInsets.all(6),
-                  decoration: ShapeDecoration(
-                    color: icon == null
-                        ? (pair?.fill ?? PeelColors.surface)
-                        : PeelColors.ink,
-                    shape: RoundedSuperellipseBorder(
-                      borderRadius: BorderRadius.circular(14),
-                    ),
-                  ),
-                  child: icon != null
-                      ? Icon(icon, color: PeelColors.surface, size: 26)
-                      : Transform.rotate(
-                          angle: -0.07,
-                          child: cover ?? const SizedBox(),
-                        ),
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: PeelType.label().copyWith(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
+    return Semantics(
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(PeelRadii.control),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Row(
+            children: [
+              SizedBox.square(dimension: 48, child: cover),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: PeelType.label().copyWith(
+                        fontWeight: FontWeight.w600,
                       ),
+                    ),
+                    if (detail != null) ...[
                       const SizedBox(height: 2),
-                      Text(detail, style: PeelType.caption()),
+                      Text(
+                        detail!,
+                        style: PeelType.body().copyWith(fontSize: 16),
+                      ),
                     ],
-                  ),
+                  ],
                 ),
-                Icon(Icons.chevron_right_rounded, color: PeelColors.muted),
-              ],
-            ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: PeelColors.muted),
+            ],
           ),
         ),
       ),

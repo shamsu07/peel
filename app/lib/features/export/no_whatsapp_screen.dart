@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../app_state.dart';
+import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/routing/routes.dart';
 import '../../core/widgets/common.dart';
@@ -26,50 +27,38 @@ class NoWhatsAppScreen extends ConsumerWidget {
               .where((r) => r.id == id)
               .firstOrNull;
 
-    final compact = MediaQuery.sizeOf(context).height < 700;
     return ExportLayout(
-      heading: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const PeelHeader(),
-          const SizedBox(height: 12),
-          Semantics(
-            header: true,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                'WhatsApp isn’t\ninstalled.',
-                style: PeelType.title(size: compact ? 40 : 46),
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-          Text(
-            '${record == null ? 'Your stickers are' : 'Your sticker is'} safe in Peel. '
-            'Install WhatsApp, then come back and tap Add to WhatsApp.',
-            style: PeelType.body(),
-          ),
-        ],
+      heading: const PeelHeader(),
+      content: ExportResult(
+        sticker: record == null
+            ? null
+            : (size) => StickerImage(record, size: size, animate: true),
+        title: 'WhatsApp isn’t installed',
+        detail: Text(
+          '${record == null ? 'Your stickers are' : 'Your sticker is'} safe in Peel. '
+          'Install WhatsApp, then come back to add ${record == null ? 'them' : 'it'}.',
+          textAlign: TextAlign.center,
+          style: PeelType.body(),
+        ),
       ),
-      content: record == null
-          ? const SizedBox.shrink()
-          : Center(
-              child: StickerImage(
-                record,
-                size: compact ? 80 : 178,
-                animate: true,
-              ),
-            ),
       actions: Column(
         children: [
-          if (record != null) ...[
-            SaveAndShare(record),
-            const SizedBox(height: 10),
-          ],
-          SecondaryPillButton(
-            label: 'Back to my stickers',
+          TextButton(
             onPressed: () => context.go(Routes.home),
+            style: TextButton.styleFrom(
+              minimumSize: const Size(0, PeelSpace.minTouch),
+              foregroundColor: PeelColors.ink,
+              textStyle: PeelType.label().copyWith(fontWeight: FontWeight.w600),
+            ),
+            child: const Text(
+              'Back to my stickers',
+              textAlign: TextAlign.center,
+            ),
           ),
+          if (record != null) ...[
+            const SizedBox(height: 10),
+            SaveAndShare(record),
+          ],
         ],
       ),
       primary: PrimaryPillButton.whatsApp(

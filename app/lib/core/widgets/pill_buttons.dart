@@ -48,7 +48,9 @@ class PrimaryPillButton extends StatelessWidget {
           disabledForegroundColor: PeelColors.mutedStrong,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           minimumSize: const Size.fromHeight(58),
-          shape: const StadiumBorder(),
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(21),
+          ),
           textStyle: PeelType.button(color: fg),
         ),
         child: _PillContent(label: label, leading: leading, trailing: trailing),
@@ -85,11 +87,13 @@ class SecondaryPillButton extends StatelessWidget {
         style: FilledButton.styleFrom(
           backgroundColor: background ?? PeelColors.surface,
           foregroundColor: foreground ?? PeelColors.ink,
-          minimumSize: const Size.fromHeight(48),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-          shape: const StadiumBorder(),
+          minimumSize: const Size.fromHeight(52),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(21),
+          ),
           textStyle: PeelType.button(color: PeelColors.ink)
-              .copyWith(fontSize: 15, fontWeight: FontWeight.w600),
+              .copyWith(fontSize: 16, fontWeight: FontWeight.w600),
         ),
         child: _PillContent(label: label, leading: leading),
       ),
@@ -117,7 +121,7 @@ class _PillContent extends StatelessWidget {
   }
 }
 
-/// White circular icon button used in headers (back, close, settings).
+/// A compact visible disc inside a full-size touch target.
 class RoundIconButton extends StatelessWidget {
   const RoundIconButton({
     super.key,
@@ -137,11 +141,13 @@ class RoundIconButton extends StatelessWidget {
       child: IconButton(
         onPressed: onPressed,
         tooltip: tooltip,
-        icon: Icon(icon, size: 22),
+        icon: Icon(icon, size: icon == Icons.chevron_left_rounded ? 27 : 22),
         style: IconButton.styleFrom(
           backgroundColor: PeelColors.surface,
           foregroundColor: PeelColors.ink,
-          fixedSize: const Size.square(PeelSpace.minTouch),
+          minimumSize: const Size.square(42),
+          fixedSize: const Size.square(42),
+          tapTargetSize: MaterialTapTargetSize.padded,
         ),
       ),
     );

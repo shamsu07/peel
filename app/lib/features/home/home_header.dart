@@ -28,7 +28,7 @@ class HomeHeader extends StatelessWidget {
           child: Align(alignment: Alignment.centerRight, child: UpdateChip()),
         ),
         RoundIconButton(
-          icon: Icons.settings_rounded,
+          icon: Icons.settings_outlined,
           tooltip: 'Settings',
           onPressed: () => context.push(Routes.settings),
         ),

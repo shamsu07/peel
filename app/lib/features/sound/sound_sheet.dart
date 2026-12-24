@@ -16,6 +16,8 @@ import '../../core/design/typography.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/pill_buttons.dart';
 import '../../library/sticker_record.dart';
+import '../create/source_art.dart';
+import '../create/source_choice.dart';
 import 'preview_player.dart';
 import 'sound_trimmer.dart';
 
@@ -536,8 +538,7 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
   Widget _choose() {
     return PeelSheet(
       key: const ValueKey(_Mode.choose),
-      title: 'Add a sound.',
-      subtitle: 'Friends tap your sticker to hear it.',
+      title: 'Add sound',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -559,34 +560,24 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
             ),
             const SizedBox(height: 12),
           ],
-          _SourceButton(
-            pair: PeelPairs.bubblegum,
-            icon: Icons.mic_rounded,
+          SourceChoice(
+            leading: const SourceArt(StickerSourceArt.microphone),
             title: 'Record',
-            caption: 'Up to 10 seconds',
+            hint: 'Up to 10 seconds',
             onTap: _working == null ? _getReady : null,
           ),
-          const SizedBox(height: 10),
-          _SourceButton(
-            pair: PeelPairs.sky,
-            icon: Icons.music_note_rounded,
+          SourceChoice(
+            leading: const SourceArt(StickerSourceArt.audioFile),
             title: 'Audio file',
-            caption: 'Choose a clip from your phone',
+            hint: 'Choose a clip from your phone',
             onTap: _working == null ? _pickFile : null,
           ),
-          const SizedBox(height: 10),
-          _SourceButton(
-            pair: PeelPairs.mint,
-            icon: Icons.movie_rounded,
+          SourceChoice(
+            leading: const SourceArt(StickerSourceArt.video),
+            last: true,
             title: 'From a video',
-            caption: 'Keep just the sound',
+            hint: 'Keep just the sound',
             onTap: _working == null ? _pickVideo : null,
-          ),
-          const SizedBox(height: 14),
-          Text(
-            'Use sounds you’re allowed to share.',
-            textAlign: TextAlign.center,
-            style: PeelType.caption(),
           ),
         ],
       ),
@@ -603,16 +594,10 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
     const pair = PeelPairs.bubblegum;
     return PeelSheet(
       title: switch (_mode) {
-        _Mode.ready => 'Record a sound.',
-        _Mode.recording => 'Recording.',
-        _Mode.paused => 'Paused.',
-        _ => 'Sounds good.',
-      },
-      subtitle: switch (_mode) {
-        _Mode.ready => 'Tap Start, then talk for up to 10 seconds.',
-        _Mode.recording => 'Tap Done to listen and trim.',
-        _Mode.paused => 'Carry on, or tap Done.',
-        _ => 'Play it back. Not happy? Record again.',
+        _Mode.ready => 'Record sound',
+        _Mode.recording => 'Recording',
+        _Mode.paused => 'Paused',
+        _ => 'Your sound',
       },
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -672,8 +657,7 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
                     ],
                     Text(
                       'of ${limit ~/ 1000} s',
-                      style: PeelType.button(color: pair.ink)
-                          .copyWith(fontSize: 14),
+                      style: PeelType.button(color: pair.ink),
                     ),
                   ],
                 ),
@@ -818,7 +802,6 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
             .where((l) => l <= _fileMs && l <= _maxMs && l >= _minPartMs)
             .toList()
           ..sort();
-    final title = recording ? 'Trim your sound.' : 'Pick the part.';
     final pair = switch (_source) {
       _Source.recording => PeelPairs.bubblegum,
       _Source.video => PeelPairs.mint,
@@ -827,8 +810,7 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
 
     return PeelSheet(
       key: const ValueKey(_Mode.trim),
-      title: title,
-      subtitle: 'Drag the ends to trim or the middle to move.',
+      title: 'Trim sound',
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -869,8 +851,7 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
                         _fileName ?? '',
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
-                        style: PeelType.button(color: PeelColors.ink)
-                            .copyWith(fontSize: 15),
+                        style: PeelType.button(color: PeelColors.ink),
                       ),
                     ),
                     IconButton(
@@ -926,6 +907,7 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
               children: [
                 for (final l in lengths)
                   ChoiceChip(
+                    materialTapTargetSize: MaterialTapTargetSize.padded,
                     label: Text(
                       l == widget.clipLengthMs
                           ? 'Clip ${_secondsLabel(l)}'
@@ -943,7 +925,7 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
                       color: _lengthMs == l
                           ? PeelColors.surface
                           : PeelColors.ink,
-                    ).copyWith(fontSize: 14),
+                    ).copyWith(fontSize: 16),
                     onSelected: (_) {
                       if (_lengthMs == l) return;
                       HapticFeedback.selectionClick();
@@ -973,7 +955,8 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
           if (!recording) ...[
             Text(
               'Use sounds you’re allowed to share.',
-              style: PeelType.caption(),
+              textAlign: TextAlign.center,
+              style: PeelType.body().copyWith(fontSize: 16),
             ),
             const SizedBox(height: 12),
           ],
@@ -1056,68 +1039,6 @@ String _secondsLabel(int ms) =>
   return (startMs.clamp(0, total - length).toInt(), length);
 }
 
-class _SourceButton extends StatelessWidget {
-  const _SourceButton({
-    required this.pair,
-    required this.icon,
-    required this.title,
-    required this.caption,
-    required this.onTap,
-  });
-
-  final InkPair pair;
-  final IconData icon;
-  final String title;
-  final String caption;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: PeelColors.paper,
-      shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(22)),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(22),
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 72),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-            child: Row(
-              children: [
-                Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: pair.fill,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(icon, color: pair.ink, size: 20),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(title, style: PeelType.label()),
-                      Text(
-                        caption,
-                        style: PeelType.caption().copyWith(fontSize: 13),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(Icons.chevron_right_rounded, color: PeelColors.muted),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 /// A recorder button: a round control with its label underneath. [big]
 /// is the main action (record, pause, play).
 class _RoundControl extends StatelessWidget {
@@ -1178,7 +1099,7 @@ class _RoundControl extends StatelessWidget {
                 label,
                 textAlign: TextAlign.center,
                 style: PeelType.button(color: PeelColors.ink)
-                    .copyWith(fontSize: 14),
+                    .copyWith(fontSize: 16),
               ),
             ],
           ),

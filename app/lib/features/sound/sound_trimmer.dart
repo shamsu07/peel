@@ -648,7 +648,9 @@ class _SoundTrimmerState extends State<SoundTrimmer>
 
   @override
   Widget build(BuildContext context) {
-    final style = PeelType.caption().copyWith(
+    final style = PeelType.body().copyWith(
+      fontSize: 15,
+      fontWeight: FontWeight.w500,
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     return LayoutBuilder(
@@ -670,7 +672,7 @@ class _SoundTrimmerState extends State<SoundTrimmer>
                   children: [
                     TextSpan(
                       text: _seconds(widget.lengthMs),
-                      style: PeelType.label().copyWith(fontSize: 14),
+                      style: PeelType.label().copyWith(fontSize: 16),
                     ),
                     TextSpan(text: ' of ${_seconds(_total)}'),
                   ],

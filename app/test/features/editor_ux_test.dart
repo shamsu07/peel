@@ -15,6 +15,7 @@ import 'package:peel/features/sound/sound_play_button.dart';
 import 'package:peel/features/text/text_editor_screen.dart';
 import 'package:peel/features/video/video_frame_preview.dart';
 import 'package:peel/library/sticker_record.dart';
+import 'package:peel/sticker_engine/caption.dart';
 import 'package:peel/sticker_engine/composer.dart';
 import 'package:peel_native/peel_native.dart';
 
@@ -154,7 +155,7 @@ void main() {
           previous = height;
         }
         await tester.pumpAndSettle();
-        expect(find.text('Aa'), findsNothing);
+        expect(find.text('Bubble'), findsNothing);
         await tester.tap(find.byTooltip('Hide keyboard'));
         for (final inset in insets.reversed) {
           await keyboard(inset);
@@ -163,7 +164,12 @@ void main() {
           expect(rect.top, closeTo(resting.top, 0.1));
           expect(field.hitTestable(), findsOneWidget);
           if (inset <= 150) {
-            expect(find.text('Aa').hitTestable(), findsNWidgets(4));
+            for (final font in CaptionFont.values) {
+              final name = font.uppercase
+                  ? font.label.toUpperCase()
+                  : font.label;
+              expect(find.text(name).hitTestable(), findsOneWidget);
+            }
           }
           if (inset <= 34) expect(tester.getCenter(find.text('Done')), done);
           previous = rect.height;
@@ -193,7 +199,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('40/40'), findsOneWidget);
     expect(find.byTooltip('Hide keyboard'), findsOneWidget);
-    expect(find.text('Aa'), findsNothing);
+    expect(find.text('Bubble'), findsNothing);
     expect(find.byTooltip('Back').hitTestable(), findsOneWidget);
     expect(find.text('Done').hitTestable(), findsOneWidget);
     expect(tester.getBottomLeft(find.text('Done')).dy, lessThan(300));
@@ -204,6 +210,30 @@ void main() {
       container.read(photoDraftProvider)!.composition.caption!.text.length,
       40,
     );
+  });
+
+  testWidgets('caption position and font stay adjustable with VoiceOver', (
+    tester,
+  ) async {
+    final container = await openEditor(
+      tester,
+      const TextEditorScreen(forVideo: false),
+    );
+    await tester.enterText(find.byType(TextField), 'Hi');
+    await tester.pumpAndSettle();
+    final position = find.bySemanticsLabel('Text position');
+    final node = tester.getSemantics(position);
+    expect(node.value, '84% from top');
+    node.owner!.performAction(node.id, ui.SemanticsAction.decrease);
+    await tester.pumpAndSettle();
+    expect(tester.getSemantics(position).value, '79% from top');
+    await tester.tap(find.bySemanticsLabel('Comic font'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Done'));
+    await tester.pumpAndSettle();
+    final caption = container.read(photoDraftProvider)!.composition.caption!;
+    expect(caption.centerY, closeTo(0.79, 0.001));
+    expect(caption.font, CaptionFont.comic);
   });
 
   testWidgets('a tiny photo warns before saving', (tester) async {

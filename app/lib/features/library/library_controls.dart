@@ -6,18 +6,19 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/peel_press.dart';
 import '../../core/widgets/pill_buttons.dart';
 import '../../library/sticker_record.dart';
-import '../create/source_art.dart';
 import '../export/sticker_image.dart';
+import 'library_action.dart';
 
 enum LibraryFilter {
   all('All stickers'),
-  waiting('Not added to WhatsApp'),
+  waiting('Not added'),
   photos('Photos'),
   videos('Videos'),
   sound('With sound');
 
   const LibraryFilter(this.label);
   final String label;
+  String get semanticLabel => this == waiting ? 'Not added to WhatsApp' : label;
 
   bool includes(StickerRecord sticker) => switch (this) {
     all => true,
@@ -27,19 +28,13 @@ enum LibraryFilter {
     sound => sticker.hasSound,
   };
 
-  Widget get art => switch (this) {
-    photos => const SourceArt(StickerSourceArt.photo, size: 40),
-    videos => const SourceArt(StickerSourceArt.video, size: 40),
-    all => _icon(Icons.grid_view_rounded, PeelPairs.lilac),
-    waiting => _icon(Icons.schedule_rounded, PeelPairs.mint),
-    sound => _icon(Icons.graphic_eq_rounded, PeelPairs.butter),
+  IconData get icon => switch (this) {
+    all => Icons.grid_view_rounded,
+    waiting => Icons.schedule_rounded,
+    photos => Icons.image_outlined,
+    videos => Icons.videocam_outlined,
+    sound => Icons.graphic_eq_rounded,
   };
-
-  Widget _icon(IconData icon, InkPair pair) => CircleAvatar(
-    backgroundColor: pair.fill,
-    radius: 20,
-    child: Icon(icon, color: pair.ink, size: 23),
-  );
 }
 
 Future<LibraryFilter?> showLibraryFilters(
@@ -49,32 +44,24 @@ Future<LibraryFilter?> showLibraryFilters(
 ) => showPeelSheet<LibraryFilter>(
   context,
   (sheet) => PeelSheet(
-    title: 'Show stickers.',
-    child: Column(
+    title: 'Filter stickers',
+    child: LibraryActionGroup(
       children: [
         for (final filter in counts.keys)
           Semantics(
             selected: selected == filter,
             inMutuallyExclusiveGroup: true,
-            button: true,
-            child: ListTile(
-              minTileHeight: 62,
-              contentPadding: const EdgeInsets.symmetric(horizontal: 2),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
-              leading: filter.art,
-              title: Text(
-                filter.label,
-                style: PeelType.label().copyWith(fontWeight: FontWeight.w700),
-              ),
+            child: LibraryActionRow(
+              icon: filter.icon,
+              label: filter.label,
+              semanticLabel: filter.semanticLabel,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text('${counts[filter]}', style: PeelType.body()),
                   const SizedBox(width: 10),
                   SizedBox.square(
-                    dimension: 24,
+                    dimension: 22,
                     child: selected == filter
                         ? Icon(Icons.check_rounded, color: PeelColors.ink)
                         : null,
@@ -126,17 +113,20 @@ class LibraryTabs extends StatelessWidget {
                 CustomPaint(painter: _Underline(fraction), child: child),
             child: AnimatedDefaultTextStyle(
               duration: duration,
-              style: PeelType.title(size: 32, color: colour),
+              style: PeelType.title(
+                size: 30,
+                color: colour,
+              ).copyWith(fontWeight: FontWeight.w700),
               child: Text(label),
             ),
           ),
           const SizedBox(width: 6),
           Padding(
-            padding: const EdgeInsets.only(bottom: 12),
+            padding: const EdgeInsets.only(bottom: 10),
             child: Text(
               '$count',
               style: PeelType.caption(color: colour)
-                  .copyWith(fontSize: 15, fontWeight: FontWeight.w700),
+                  .copyWith(fontSize: 15, fontWeight: FontWeight.w600),
             ),
           ),
         ],
@@ -172,7 +162,7 @@ class LibraryTabs extends StatelessWidget {
                 children: [
                   tab('Stickers', stickers, false),
                   if (packs > 0) ...[
-                    const SizedBox(width: 24),
+                    const SizedBox(width: 22),
                     tab('Packs', packs, true),
                   ],
                 ],
@@ -218,15 +208,16 @@ class _Underline extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     if (fraction == 0) return;
     final w = size.width * fraction;
-    final y = size.height;
+    final y = size.height + 3;
     canvas.drawPath(
       Path()
-        ..moveTo(1, y + 2)
-        ..quadraticBezierTo(w * 0.38, y - 4, w - 1, y)
-        ..quadraticBezierTo(w + 4, y + 1, w, y + 4)
-        ..quadraticBezierTo(w * 0.63, y + 1, w * 0.04, y + 8)
-        ..quadraticBezierTo(-2, y + 7, 1, y + 2),
-      Paint()..color = const Color(0xffff438f),
+        ..moveTo(2, y + 1)
+        ..quadraticBezierTo(w * 0.48, y - 2, w - 1, y + .5),
+      Paint()
+        ..color = const Color(0xffff438f)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 3.5
+        ..strokeCap = StrokeCap.round,
     );
   }
 
@@ -329,14 +320,12 @@ class PendingStickersAction extends StatelessWidget {
   const PendingStickersAction({
     super.key,
     required this.waiting,
-    required this.showDot,
     required this.sending,
     required this.send,
     this.compact = false,
   });
 
   final List<StickerRecord> waiting;
-  final bool showDot;
   final bool sending;
   final VoidCallback send;
 
@@ -354,9 +343,6 @@ class PendingStickersAction extends StatelessWidget {
         : compact
         ? 'Add $count to WhatsApp'
         : 'Add to WhatsApp';
-    final green = PeelColors.dark
-        ? const Color(0xff7fe6a7)
-        : const Color(0xff096640);
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     final onTap = sending ? null : send;
     return Semantics(
@@ -374,91 +360,71 @@ class PendingStickersAction extends StatelessWidget {
             borderRadius: BorderRadius.circular(PeelRadii.tile),
             onTap: onTap,
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               child: LayoutBuilder(
                 builder: (context, box) {
                   final previews = waiting.take(3).toList();
-                  return Row(
-                    children: [
-                      if (compact) ...[
-                        if (showDot) ...[
-                          Icon(Icons.circle, size: 8, color: pendingDotColor),
+                  final showPreviews =
+                      !compact && box.maxWidth >= 120 + 166 * scale;
+                  return ConstrainedBox(
+                    constraints: const BoxConstraints(minHeight: 36),
+                    child: Row(
+                      children: [
+                        if (showPreviews) ...[
+                          SizedBox(
+                            width: 48 + 21.0 * (previews.length - 1),
+                            height: 48,
+                            child: Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                for (final (i, sticker) in previews.indexed)
+                                  Positioned(
+                                    key: ValueKey(sticker.id),
+                                    left: 21.0 * i,
+                                    child: Transform.rotate(
+                                      angle:
+                                          (i - (previews.length - 1) / 2) * .16,
+                                      child: StickerImage(sticker, size: 48),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
                           const SizedBox(width: 8),
                         ],
                         Expanded(
                           child: Text(
                             action,
-                            style: PeelType.button(color: green)
-                                .copyWith(fontSize: 16),
+                            style: PeelType.button(color: PeelColors.ink)
+                                .copyWith(fontWeight: FontWeight.w600),
                           ),
                         ),
-                      ] else if (box.maxWidth >= 120 + 166 * scale) ...[
-                        SizedBox(
-                          width: 44 + 20.0 * (previews.length - 1),
-                          height: 44,
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              for (final (i, sticker) in previews.indexed)
-                                Positioned(
-                                  key: ValueKey(sticker.id),
-                                  left: 20.0 * i,
-                                  child: Transform.rotate(
-                                    angle:
-                                        (i - (previews.length - 1) / 2) * .16,
-                                    child: StickerImage(sticker, size: 44),
-                                  ),
-                                ),
-                            ],
+                        if (busy)
+                          SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: PeelColors.ink,
+                            ),
+                          )
+                        else ...[
+                          if (!compact) ...[
+                            const SizedBox(width: 6),
+                            Text(
+                              '$count',
+                              style: PeelType.body().copyWith(
+                                fontWeight: FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            size: 22,
+                            color: PeelColors.muted,
                           ),
-                        ),
-                        const SizedBox(width: 12),
+                        ],
                       ],
-                      if (!compact)
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Row(
-                                children: [
-                                  if (showDot) ...[
-                                    Icon(
-                                      Icons.circle,
-                                      size: 8,
-                                      color: pendingDotColor,
-                                    ),
-                                    const SizedBox(width: 6),
-                                  ],
-                                  Flexible(
-                                    child: Text(
-                                      status,
-                                      style: PeelType.caption(
-                                        color: PeelColors.mutedStrong,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                action,
-                                style: PeelType.button(color: green)
-                                    .copyWith(fontSize: 16),
-                              ),
-                            ],
-                          ),
-                        ),
-                      if (busy)
-                        SizedBox.square(
-                          dimension: 20,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2.5,
-                            color: green,
-                          ),
-                        )
-                      else
-                        Icon(Icons.chevron_right_rounded, color: green),
-                    ],
+                    ),
                   );
                 },
               ),
