@@ -35,7 +35,9 @@ ThemeData buildPeelTheme() {
       dragHandleColor: PeelColors.muted.withValues(alpha: 0.34),
       dragHandleSize: const Size(36, 4),
     ),
-    splashFactory: InkRipple.splashFactory,
+    // Keep the pressed highlight and focus ring without a second wave
+    // travelling over a control that is already responding to touch.
+    splashFactory: NoSplash.splashFactory,
     textTheme: TextTheme(
       displayLarge: PeelType.display(),
       headlineLarge: PeelType.title(),

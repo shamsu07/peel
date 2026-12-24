@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../design/tokens.dart';
 import '../design/whatsapp_colors.dart';
 import '../design/typography.dart';
+import 'peel_activity.dart';
 import 'peel_press.dart';
 
 /// The one black button per screen: the next step, at the bottom.
@@ -12,6 +13,7 @@ class PrimaryPillButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.leading,
+    this.progress,
     this.trailing,
     this.background,
     this.foreground,
@@ -23,11 +25,13 @@ class PrimaryPillButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.leading,
+    this.progress,
     this.trailing,
   }) : background = WhatsAppColors.green,
        foreground = WhatsAppColors.onGreen;
 
   final String label;
+  final String? progress;
   final VoidCallback? onPressed;
   final Widget? leading;
   final Widget? trailing;
@@ -38,14 +42,18 @@ class PrimaryPillButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final fg = foreground ?? PeelColors.surface;
     return PeelPress(
-      enabled: onPressed != null,
+      enabled: progress == null && onPressed != null,
       child: FilledButton(
-        onPressed: onPressed,
+        onPressed: progress == null ? onPressed : null,
         style: FilledButton.styleFrom(
           backgroundColor: background ?? PeelColors.ink,
           foregroundColor: fg,
-          disabledBackgroundColor: PeelColors.hairline,
-          disabledForegroundColor: PeelColors.mutedStrong,
+          disabledBackgroundColor: progress != null
+              ? background ?? PeelColors.ink
+              : PeelColors.hairline,
+          disabledForegroundColor: progress != null
+              ? fg
+              : PeelColors.mutedStrong,
           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
           minimumSize: const Size.fromHeight(58),
           shape: RoundedSuperellipseBorder(
@@ -53,7 +61,15 @@ class PrimaryPillButton extends StatelessWidget {
           ),
           textStyle: PeelType.button(color: fg),
         ),
-        child: _PillContent(label: label, leading: leading, trailing: trailing),
+        child: PeelBusy(
+          progress: progress,
+          color: fg,
+          child: _PillContent(
+            label: label,
+            leading: leading,
+            trailing: trailing,
+          ),
+        ),
       ),
     );
   }
@@ -66,11 +82,13 @@ class SecondaryPillButton extends StatelessWidget {
     required this.label,
     required this.onPressed,
     this.leading,
+    this.progress,
     this.background,
     this.foreground,
   });
 
   final String label;
+  final String? progress;
   final VoidCallback? onPressed;
   final Widget? leading;
 
@@ -81,12 +99,18 @@ class SecondaryPillButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return PeelPress(
-      enabled: onPressed != null,
+      enabled: progress == null && onPressed != null,
       child: FilledButton(
-        onPressed: onPressed,
+        onPressed: progress == null ? onPressed : null,
         style: FilledButton.styleFrom(
           backgroundColor: background ?? PeelColors.surface,
           foregroundColor: foreground ?? PeelColors.ink,
+          disabledBackgroundColor: progress != null
+              ? background ?? PeelColors.surface
+              : null,
+          disabledForegroundColor: progress != null
+              ? foreground ?? PeelColors.ink
+              : null,
           minimumSize: const Size.fromHeight(52),
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
           shape: RoundedSuperellipseBorder(
@@ -95,7 +119,11 @@ class SecondaryPillButton extends StatelessWidget {
           textStyle: PeelType.button(color: PeelColors.ink)
               .copyWith(fontSize: 16, fontWeight: FontWeight.w600),
         ),
-        child: _PillContent(label: label, leading: leading),
+        child: PeelBusy(
+          progress: progress,
+          color: foreground ?? PeelColors.ink,
+          child: _PillContent(label: label, leading: leading),
+        ),
       ),
     );
   }

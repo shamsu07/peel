@@ -390,6 +390,22 @@ enum MakingStage { framing, squeezing, source, sound, checking, publishing }
 class MakingUpdate {
   const MakingUpdate(this.stage, this.fraction, {this.attempt = 1});
 
+  /// Reserve 20–80% for encoding. Retries start at the previous pass's
+  /// endpoint and use a progressively smaller share of the remaining range.
+  factory MakingUpdate.encoding(int attempt, double fraction) {
+    assert(attempt >= 1);
+    double boundary(int pass) => .8 - .6 / pass;
+    return MakingUpdate(
+      MakingStage.squeezing,
+      ui.lerpDouble(
+        boundary(attempt),
+        boundary(attempt + 1),
+        fraction.clamp(0, 1),
+      )!,
+      attempt: attempt,
+    );
+  }
+
   final MakingStage stage;
 
   /// Overall progress, 0–1.
@@ -486,16 +502,7 @@ class VideoMaking {
         return null;
       }
       final sub = job.progress.listen((p) {
-        // Each extra attempt is shorter (fewer frames); keep the bar moving.
-        final base = 0.2 + 0.6 * (1 - 1 / p.attempt);
-        final span = 0.6 / p.attempt;
-        onUpdate(
-          MakingUpdate(
-            MakingStage.squeezing,
-            (base + span * p.fraction).clamp(0.2, 0.8),
-            attempt: p.attempt,
-          ),
-        );
+        onUpdate(MakingUpdate.encoding(p.attempt, p.fraction));
       });
       final AnimatedResult result;
       try {

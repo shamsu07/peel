@@ -14,6 +14,7 @@ import '../../core/audio.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/peel_activity.dart';
 import '../../core/widgets/pill_buttons.dart';
 import '../../library/sticker_record.dart';
 import '../create/source_art.dart';
@@ -78,6 +79,7 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
 
   /// What's happening while the sheet waits, e.g. getting a video's sound.
   String? _working;
+  _Source? _loadingSource;
 
   // Recording.
   final _levels = <double>[];
@@ -127,6 +129,7 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
 
   /// Opens a chosen sound in the trimmer again, as it was set.
   Future<void> _openCurrent(StickerSound sound) => _loadSource(
+    null,
     'Opening your sound…',
     'That sound isn’t on this phone any more. Record or pick it again.',
     () async {
@@ -152,6 +155,7 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
 
   // Only one picker or permission request can own the player at a time.
   Future<void> _loadSource(
+    _Source? source,
     String progress,
     String failure,
     Future<void> Function() load,
@@ -159,6 +163,7 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
     if (!mounted || _working != null) return;
     setState(() {
       _working = progress;
+      _loadingSource = source;
       _message = null;
       _microphoneDenied = false;
     });
@@ -219,6 +224,7 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
   /// they're ready. Asks for the microphone now, so the system prompt
   /// never lands in the middle of a take.
   Future<void> _getReady({bool request = true}) => _loadSource(
+    _Source.recording,
     'Checking the microphone…',
     'Couldn’t check the microphone. Try again or choose a file.',
     () async {
@@ -453,6 +459,7 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
   }
 
   Future<void> _pickFile() => _loadSource(
+    _Source.file,
     'Opening the audio file…',
     'Couldn’t open that sound. Try another audio file.',
     () async {
@@ -476,7 +483,7 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
   );
 
   /// Extract audio once so playback and export don't reopen a large video.
-  Future<void> _pickVideo() => _loadSource('Getting the sound from your video…', 'Couldn’t get that video’s sound. Try another one.', () async {
+  Future<void> _pickVideo() => _loadSource(_Source.video, 'Getting the sound from your video…', 'Couldn’t get that video’s sound. Try another one.', () async {
     final picked = await ImagePicker().pickVideo(source: ImageSource.gallery);
     if (picked == null || !mounted) return;
     final dir = await getTemporaryDirectory();
@@ -528,11 +535,18 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
 
   @override
   Widget build(BuildContext context) {
-    return switch (_mode) {
-      _Mode.choose => _choose(),
-      _Mode.ready || _Mode.recording || _Mode.paused => _recordingView(),
-      _Mode.trim => _trimView(),
-    };
+    return AnimatedSize(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 190),
+      alignment: Alignment.bottomCenter,
+      curve: Curves.easeOutCubic,
+      child: switch (_mode) {
+        _Mode.choose => _choose(),
+        _Mode.ready || _Mode.recording || _Mode.paused => _recordingView(),
+        _Mode.trim => _trimView(),
+      },
+    );
   }
 
   Widget _choose() {
@@ -542,7 +556,8 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (_working != null || _message != null) ...[
+          if ((_working != null && _loadingSource == null) ||
+              _message != null) ...[
             Semantics(
               liveRegion: true,
               child: _working != null
@@ -564,12 +579,14 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
             leading: const SourceArt(StickerSourceArt.microphone),
             title: 'Record',
             hint: 'Up to 10 seconds',
+            progress: _loadingSource == _Source.recording ? _working : null,
             onTap: _working == null ? _getReady : null,
           ),
           SourceChoice(
             leading: const SourceArt(StickerSourceArt.audioFile),
             title: 'Audio file',
             hint: 'Choose a clip from your phone',
+            progress: _loadingSource == _Source.file ? _working : null,
             onTap: _working == null ? _pickFile : null,
           ),
           SourceChoice(
@@ -577,6 +594,7 @@ class _SoundSheetState extends ConsumerState<_SoundSheet> {
             last: true,
             title: 'From a video',
             hint: 'Keep just the sound',
+            progress: _loadingSource == _Source.video ? _working : null,
             onTap: _working == null ? _pickVideo : null,
           ),
         ],
@@ -1006,13 +1024,7 @@ class _Working extends StatelessWidget {
   Widget build(BuildContext context) {
     return Row(
       children: [
-        SizedBox.square(
-          dimension: 18,
-          child: CircularProgressIndicator(
-            strokeWidth: 2.5,
-            color: PeelColors.ink,
-          ),
-        ),
+        PeelActivity(color: PeelColors.ink),
         const SizedBox(width: 12),
         Expanded(
           child: Text(text, style: PeelType.body(color: PeelColors.ink)),

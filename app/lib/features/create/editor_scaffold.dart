@@ -4,6 +4,8 @@ import '../../core/design/tokens.dart';
 import '../../core/widgets/common.dart';
 import '../../core/widgets/pill_buttons.dart';
 
+enum EditorSave { sticker, copy }
+
 /// Keeps navigation and the commit action in reach while the tools scroll.
 /// The body knows its actual available height, including when typing.
 class EditorScaffold extends StatelessWidget {
@@ -16,7 +18,7 @@ class EditorScaffold extends StatelessWidget {
     required this.body,
     this.trailing,
     this.onSaveCopy,
-    this.busy = false,
+    this.saving,
     this.discardTitle = 'Discard this sticker?',
   });
 
@@ -25,7 +27,8 @@ class EditorScaffold extends StatelessWidget {
   final VoidCallback? onCommit;
   final VoidCallback? onSaveCopy;
   final bool dirty;
-  final bool busy;
+  final EditorSave? saving;
+  bool get busy => saving != null;
   final Widget? trailing;
   final String discardTitle;
   final Widget Function(BuildContext, BoxConstraints) body;
@@ -101,25 +104,19 @@ class EditorScaffold extends StatelessWidget {
                     if (onSaveCopy != null) ...[
                       SecondaryPillButton(
                         label: 'Save as a copy',
+                        progress: saving == EditorSave.copy
+                            ? 'Saving a copy'
+                            : null,
                         onPressed: busy ? null : onSaveCopy,
                       ),
                       const SizedBox(height: 8),
                     ],
-                    Semantics(
-                      liveRegion: busy,
-                      child: PrimaryPillButton(
-                        label: action,
-                        onPressed: busy ? null : onCommit,
-                        leading: busy
-                            ? SizedBox.square(
-                                dimension: 18,
-                                child: CircularProgressIndicator(
-                                  color: PeelColors.mutedStrong,
-                                  strokeWidth: 2.5,
-                                ),
-                              )
-                            : null,
-                      ),
+                    PrimaryPillButton(
+                      label: action,
+                      progress: saving == EditorSave.sticker
+                          ? 'Saving sticker'
+                          : null,
+                      onPressed: busy ? null : onCommit,
                     ),
                   ],
                 ),

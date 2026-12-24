@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/widgets/peel_activity.dart';
 import '../../core/widgets/peel_press.dart';
 
 /// A source in either picker. Only the title is visible, while VoiceOver
@@ -14,6 +15,7 @@ class SourceChoice extends StatelessWidget {
     required this.leading,
     required this.onTap,
     this.last = false,
+    this.progress,
   });
 
   final String title;
@@ -21,12 +23,14 @@ class SourceChoice extends StatelessWidget {
   final Widget leading;
   final VoidCallback? onTap;
   final bool last;
+  final String? progress;
 
   @override
   Widget build(BuildContext context) {
     return Semantics(
       label: title,
-      hint: hint,
+      hint: progress ?? hint,
+      liveRegion: progress != null,
       button: true,
       enabled: onTap != null,
       excludeSemantics: true,
@@ -65,10 +69,14 @@ class SourceChoice extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 4),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        color: PeelColors.muted,
-                        size: 22,
+                      PeelBusy(
+                        progress: progress,
+                        color: PeelColors.ink,
+                        child: Icon(
+                          Icons.chevron_right_rounded,
+                          color: PeelColors.muted,
+                          size: 22,
+                        ),
                       ),
                     ],
                   ),

@@ -32,7 +32,7 @@ class PeelSegmented<T> extends StatelessWidget {
     final selectedIndex = options.indexWhere((o) => o.value == selected);
     final duration = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : const Duration(milliseconds: 210);
+        : const Duration(milliseconds: 170);
     final size = MediaQuery.textScalerOf(context).scale(16);
     return Semantics(
       label: semanticLabel,
@@ -143,13 +143,9 @@ class PeelSegmented<T> extends StatelessWidget {
             child: Text(
               option.label,
               textAlign: TextAlign.center,
-              style:
-                  PeelType.button(
-                    color: active ? PeelColors.ink : PeelColors.mutedStrong,
-                  ).copyWith(
-                    fontSize: 16,
-                    fontWeight: active ? FontWeight.w700 : FontWeight.w600,
-                  ),
+              style: PeelType.button(
+                color: active ? PeelColors.ink : PeelColors.mutedStrong,
+              ).copyWith(fontSize: 16, fontWeight: FontWeight.w600),
             ),
           ),
         ),

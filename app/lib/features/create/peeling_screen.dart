@@ -11,6 +11,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/routing/routes.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/peel_activity.dart';
 import '../../create/drafts.dart';
 import '../../sticker_engine/composer.dart';
 import '../../sticker_engine/render.dart';
@@ -25,12 +26,7 @@ class PeelingScreen extends ConsumerStatefulWidget {
   ConsumerState<PeelingScreen> createState() => _PeelingScreenState();
 }
 
-class _PeelingScreenState extends ConsumerState<PeelingScreen>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _sweep = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1800),
-  );
+class _PeelingScreenState extends ConsumerState<PeelingScreen> {
   ui.Image? _original;
   bool _skipped = false;
   bool _done = false;
@@ -42,18 +38,7 @@ class _PeelingScreenState extends ConsumerState<PeelingScreen>
   }
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context)) {
-      _sweep.stop();
-    } else if (!_sweep.isAnimating) {
-      _sweep.repeat();
-    }
-  }
-
-  @override
   void dispose() {
-    _sweep.dispose();
     if (!_done) _original?.dispose();
     super.dispose();
   }
@@ -144,40 +129,19 @@ class _PeelingScreenState extends ConsumerState<PeelingScreen>
     borderRadius: BorderRadius.circular(28),
     child: ColoredBox(
       color: PeelColors.surface,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (image != null)
-            Padding(
-              padding: const EdgeInsets.all(24),
-              child: ClipRSuperellipse(
-                borderRadius: BorderRadius.circular(18),
-                child: RawImage(image: image, fit: BoxFit.contain),
-              ),
-            ),
-          if (!MediaQuery.disableAnimationsOf(context))
-            AnimatedBuilder(
-              animation: _sweep,
-              builder: (context, _) => FractionalTranslation(
-                translation: Offset(-1.4 + 3 * _sweep.value, 0),
-                child: Transform.rotate(
-                  angle: 0.3,
-                  child: const DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        colors: [
-                          Color(0x00FFFFFF),
-                          Color(0x8CFFFFFF),
-                          Color(0x00FFFFFF),
-                        ],
-                      ),
-                    ),
-                    child: SizedBox(width: 90),
-                  ),
-                ),
-              ),
-            ),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: ClipRSuperellipse(
+          borderRadius: BorderRadius.circular(18),
+          child: AnimatedOpacity(
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            opacity: image == null ? 0 : 1,
+            child: RawImage(image: image, fit: BoxFit.contain),
+          ),
+        ),
       ),
     ),
   );
@@ -220,21 +184,15 @@ class _PeelingScreenState extends ConsumerState<PeelingScreen>
                               child: Row(
                                 mainAxisAlignment: MainAxisAlignment.center,
                                 children: [
-                                  SizedBox(
-                                    width: 18,
-                                    height: 18,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 3,
-                                      color: PeelColors.ink,
-                                      backgroundColor: PeelColors.hairline,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
+                                  if (!MediaQuery.disableAnimationsOf(
+                                    context,
+                                  )) ...[
+                                    PeelActivity(color: PeelColors.ink),
+                                    const SizedBox(width: 10),
+                                  ],
                                   Flexible(
                                     child: Text(
-                                      image == null
-                                          ? 'Opening your photo…'
-                                          : 'Finding the subject…',
+                                      'Finding the subject…',
                                       style: PeelType.button(
                                         color: PeelColors.ink,
                                       ),

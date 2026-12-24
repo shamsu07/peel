@@ -6,6 +6,7 @@ import 'package:video_player/video_player.dart';
 
 import '../../app_state.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/peel_activity.dart';
 import '../../library/sticker_record.dart';
 import '../../sticker_engine/composer.dart';
 import '../../sticker_engine/sticker_check.dart';
@@ -173,12 +174,10 @@ class _SyncedVideoStickerState extends State<_SyncedVideoSticker> {
                 ? widget.fallback ?? const SizedBox.shrink()
                 : _ready
                 ? SoundBadge(on: _soundOn, onTap: _toggle)
-                : const SizedBox.square(
-                    dimension: 48,
-                    child: Padding(
-                      padding: EdgeInsets.all(14),
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    ),
+                : PeelBusy(
+                    progress: 'Loading preview',
+                    color: Theme.of(context).colorScheme.onSurface,
+                    child: const SizedBox.square(dimension: 48),
                   ),
           ),
         ],

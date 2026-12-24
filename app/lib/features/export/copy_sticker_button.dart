@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
+import '../../core/widgets/peel_activity.dart';
 import '../../core/widgets/peel_press.dart';
 import '../../library/sticker_record.dart';
 import 'sticker_actions.dart';
@@ -74,6 +75,8 @@ class _CopyStickerButtonState extends ConsumerState<CopyStickerButton> {
                   ? PeelPairs.mint.fill
                   : PeelColors.surface,
               foregroundColor: _copied ? PeelPairs.mint.ink : PeelColors.ink,
+              disabledBackgroundColor: PeelColors.surface,
+              disabledForegroundColor: PeelColors.ink,
               minimumSize: const Size(0, 42),
               tapTargetSize: MaterialTapTargetSize.padded,
               textStyle: PeelType.label().copyWith(
@@ -83,24 +86,15 @@ class _CopyStickerButtonState extends ConsumerState<CopyStickerButton> {
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
               shape: const StadiumBorder(),
             ),
-            icon: Icon(
-              _busy
-                  ? Icons.more_horiz_rounded
-                  : _copied
-                  ? Icons.check_rounded
-                  : Icons.content_copy_rounded,
-              size: 18,
+            icon: PeelBusy(
+              progress: _busy ? 'Copying' : null,
+              color: PeelColors.ink,
+              child: Icon(
+                _copied ? Icons.check_rounded : Icons.content_copy_rounded,
+                size: 18,
+              ),
             ),
-            label: Text(
-              _busy
-                  ? 'Copying…'
-                  : _copied
-                  ? 'Copied'
-                  : gif
-                  ? 'Copy GIF'
-                  : 'Copy',
-              textAlign: TextAlign.center,
-            ),
+            label: Text(gif ? 'Copy GIF' : 'Copy', textAlign: TextAlign.center),
           ),
         ),
       ),

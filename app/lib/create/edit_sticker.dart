@@ -11,6 +11,7 @@ import '../core/error_log.dart';
 import '../core/routing/routes.dart';
 import '../core/widgets/common.dart';
 import '../core/widgets/pill_buttons.dart';
+import '../features/create/editor_scaffold.dart';
 import '../features/export/sticker_image.dart';
 import '../features/sound/sound_play_button.dart';
 import '../features/sound/sound_sheet.dart';
@@ -115,7 +116,7 @@ class _ChangeSound extends ConsumerStatefulWidget {
 
 class _ChangeSoundState extends ConsumerState<_ChangeSound> {
   late StickerSound? _sound = widget.sound;
-  bool _saving = false;
+  EditorSave? _saving;
 
   bool get _changed =>
       !identical(_sound, widget.sound) ||
@@ -127,8 +128,8 @@ class _ChangeSoundState extends ConsumerState<_ChangeSound> {
   }
 
   Future<void> _save({required bool asCopy}) async {
-    if (_saving) return;
-    setState(() => _saving = true);
+    if (_saving != null) return;
+    setState(() => _saving = asCopy ? EditorSave.copy : EditorSave.sticker);
     try {
       final notifier = ref.read(libraryProvider.notifier);
       final result = await saveLegacySticker(
@@ -144,7 +145,7 @@ class _ChangeSoundState extends ConsumerState<_ChangeSound> {
     } catch (e, s) {
       await ErrorLog.record('change sound', e, s);
       if (mounted) {
-        setState(() => _saving = false);
+        setState(() => _saving = null);
         showPeelSnack(context, 'Couldn’t save the sticker. Please try again.');
       }
     }
@@ -158,9 +159,9 @@ class _ChangeSoundState extends ConsumerState<_ChangeSound> {
         ? widget.library.soundSource(widget.record)?.path
         : sound?.path;
     return PopScope<StickerRecord>(
-      canPop: !_saving,
+      canPop: _saving == null,
       child: AbsorbPointer(
-        absorbing: _saving,
+        absorbing: _saving != null,
         child: PeelSheet(
           title: 'Change sound',
           subtitle: copyOnly
@@ -177,7 +178,7 @@ class _ChangeSoundState extends ConsumerState<_ChangeSound> {
                 Row(
                   children: [
                     if (preview != null &&
-                        !_saving &&
+                        _saving == null &&
                         ModalRoute.isCurrentOf(context) == true)
                       SoundPlayButton(
                         key: ValueKey(sound),
@@ -186,7 +187,9 @@ class _ChangeSoundState extends ConsumerState<_ChangeSound> {
                             ? 0
                             : sound.startMs,
                         durationMs: sound.durationMs,
-                      ),
+                      )
+                    else if (preview != null)
+                      const SizedBox.square(dimension: PeelSpace.minTouch),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
@@ -235,18 +238,25 @@ class _ChangeSoundState extends ConsumerState<_ChangeSound> {
               if (!copyOnly && _changed) ...[
                 SecondaryPillButton(
                   label: 'Save as a copy',
+                  progress: _saving == EditorSave.copy ? 'Saving a copy' : null,
                   background: PeelColors.paper,
-                  onPressed: _saving ? null : () => _save(asCopy: true),
+                  onPressed: _saving != null ? null : () => _save(asCopy: true),
                 ),
                 const SizedBox(height: 8),
                 PrimaryPillButton(
-                  label: _saving ? 'Saving…' : 'Save changes',
-                  onPressed: _saving ? null : () => _save(asCopy: false),
+                  label: 'Save changes',
+                  progress: _saving == EditorSave.sticker
+                      ? 'Saving sticker'
+                      : null,
+                  onPressed: _saving != null
+                      ? null
+                      : () => _save(asCopy: false),
                 ),
               ] else
                 PrimaryPillButton(
-                  label: _saving ? 'Saving…' : 'Save as a copy',
-                  onPressed: _saving ? null : () => _save(asCopy: true),
+                  label: 'Save as a copy',
+                  progress: _saving == EditorSave.copy ? 'Saving a copy' : null,
+                  onPressed: _saving != null ? null : () => _save(asCopy: true),
                 ),
             ],
           ),

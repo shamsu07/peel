@@ -1,5 +1,6 @@
 // Render the real widgets with Peel's bundled fonts and sample stickers.
 // flutter test --no-pub tool/render_ui_test.dart --dart-define=OUTPUT=build/ui
+// Add --dart-define=MOTION=true to sample the pack round trip at 60 Hz.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -66,8 +67,14 @@ class _Player extends VideoPlayerPlatform {
   Future<void> play(int playerId) async {}
   @override
   Future<void> pause(int playerId) async {}
+  Duration _position = Duration.zero;
   @override
-  Future<void> seekTo(int playerId, Duration position) async {}
+  Future<void> seekTo(int playerId, Duration position) async {
+    _position = position;
+  }
+
+  @override
+  Future<Duration> getPosition(int playerId) async => _position;
   @override
   Widget buildViewWithOptions(VideoViewOptions options) => ColoredBox(
     color: PeelPairs.butter.fill,
@@ -289,7 +296,7 @@ void main() {
               builder: (context, child) => MediaQuery(
                 data: MediaQuery.of(context).copyWith(
                   textScaler: TextScaler.linear(double.parse(scale)),
-                  disableAnimations: true,
+                  disableAnimations: compact,
                 ),
                 child: child!,
               ),
@@ -327,9 +334,15 @@ void main() {
           });
         }
       }
-      if (const ['sticker', 'old', 'legacy-edit', 'changed'].contains(page)) {
+      if (const [
+        'sticker',
+        'old',
+        'legacy-edit',
+        'changed',
+        'pack',
+      ].contains(page)) {
         final art = switch (page) {
-          'sticker' => 'cat',
+          'sticker' || 'pack' => 'cat',
           'changed' => 'heart_ok',
           _ => 'dog',
         };
@@ -361,12 +374,12 @@ void main() {
             excludeIdentifier: _packs.first.identifier,
           );
         case 'changed':
-          showStickerDetail(host, ref, _items[3]);
+          showStickerDetail(host, _items[3]);
         case 'sound':
           showSoundSheet(host);
         case 'sticker':
         case 'old':
-          showStickerDetail(host, ref, _items[page == 'old' ? 1 : 0]);
+          showStickerDetail(host, _items[page == 'old' ? 1 : 0]);
         case 'delete':
           confirmDeletion(host, 3, pack: _packs.first);
         case 'rename':
@@ -457,12 +470,50 @@ void main() {
       }
       final layer =
           boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      await tester.runAsync(() async {
-        final image = await layer.toImage();
-        final data = await image.toByteData(format: ui.ImageByteFormat.png);
-        File('$output/$page.png').writeAsBytesSync(data!.buffer.asUint8List());
-        image.dispose();
-      });
+      Future<void> capture(String name) async {
+        await tester.runAsync(() async {
+          final image = await layer.toImage();
+          final data = await image.toByteData(format: ui.ImageByteFormat.png);
+          File('$output/$name.png')
+              .writeAsBytesSync(data!.buffer.asUint8List());
+          image.dispose();
+        });
+      }
+
+      await capture(page);
+      if (page == 'pack' && !compact && const bool.fromEnvironment('MOTION')) {
+        await tester.runAsync(() async {
+          Directory('$output/motion').createSync();
+        });
+        final tile = find.byType(StickerTile).first;
+        final start = tester.getCenter(tile);
+        var frame = 0;
+        Future<void> sample(int frames) async {
+          for (var i = 0; i < frames; i++) {
+            await tester.pump(const Duration(microseconds: 16667));
+            await capture('motion/${frame++}');
+          }
+        }
+
+        final press = await tester.startGesture(start);
+        await tester.pump();
+        await sample(5);
+        await press.up();
+        await tester.pump();
+        expect(find.text('Sent in Pets'), findsOneWidget);
+        expect(find.text('Move to another pack'), findsOneWidget);
+        await sample(19);
+        final close = await tester.startGesture(
+          tester.getCenter(find.byTooltip('Close').hitTestable()),
+        );
+        await tester.pump();
+        await sample(5);
+        await close.up();
+        await tester.pump();
+        await sample(16);
+        expect(find.byType(BottomSheet), findsOneWidget);
+        expect(tester.getCenter(tile), start);
+      }
       // Editors release their draft a microtask after leaving the route.
       // Let them do so while the application scope is still mounted.
       if (host.mounted && Navigator.of(host).canPop()) {

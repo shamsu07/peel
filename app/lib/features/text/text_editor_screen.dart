@@ -430,6 +430,9 @@ class _Swatch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final lowContrast =
+        color ==
+        (PeelColors.dark ? StickerTextColors.black : StickerTextColors.white);
     return Semantics(
       selected: selected,
       inMutuallyExclusiveGroup: true,
@@ -453,8 +456,16 @@ class _Swatch extends StatelessWidget {
                 color: color.color,
                 shape: BoxShape.circle,
                 border: Border.all(
-                  color: selected ? PeelColors.ink : PeelColors.surface,
-                  width: selected ? 3 : 2,
+                  color: selected
+                      ? PeelColors.ink
+                      : lowContrast
+                      ? PeelColors.ink.withValues(alpha: .28)
+                      : PeelColors.surface,
+                  width: selected
+                      ? 3
+                      : lowContrast
+                      ? 1
+                      : 2,
                 ),
               ),
               child: selected

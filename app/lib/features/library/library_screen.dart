@@ -40,9 +40,12 @@ class LibraryScreen extends ConsumerStatefulWidget {
   ConsumerState<LibraryScreen> createState() => _LibraryScreenState();
 }
 
+enum _Task { browse, send, selection }
+
 class _LibraryScreenState extends ConsumerState<LibraryScreen>
     with WidgetsBindingObserver {
-  bool _busy = false;
+  _Task? _task;
+  bool get _busy => _task != null;
   bool _viewingPacks = false;
   final _selected = <String>{};
   bool get _selecting => _selected.isNotEmpty;
@@ -134,9 +137,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
     });
   }
 
-  Future<void> _runAction(Future<void> Function() action) async {
+  Future<void> _runAction(_Task task, Future<void> Function() action) async {
     if (_busy) return;
-    setState(() => _busy = true);
+    setState(() => _task = task);
     try {
       await action();
     } catch (error, stack) {
@@ -145,66 +148,36 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         showPeelSnack(context, 'Couldn’t finish that. Please try again.');
       }
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) setState(() => _task = null);
     }
   }
 
-  Future<void> _sendNew(List<StickerRecord> waiting) => _runAction(() async {
-    if (waiting.length == 1) {
-      await sendToWhatsApp(context, ref, waiting.single, openSentScreen: false);
-    } else if (waiting.isNotEmpty) {
-      await sendWaitingStickers(
-        context,
-        ref,
-        ids: waiting.map((s) => s.id).toSet(),
-      );
-    }
-  });
-
-  Future<void> _openPack(PackEntry pack, List<StickerRecord> records) =>
-      _runAction(() async {
-        final action = await _showPackSheet(
-          context,
-          ref,
-          pack: pack,
-          stickers: records,
-        );
-        if (!mounted || action == null) return;
-        switch (action) {
-          case _PackAction.addAgain:
-            await sendToWhatsApp(
-              context,
-              ref,
-              records.first,
-              again: true,
-              openSentScreen: false,
-            );
-          case _PackAction.rename:
-            final name = await choosePackName(context, current: pack.name);
-            if (!mounted || name == null || name == pack.name) return;
-            final library = ref.read(libraryProvider.notifier);
-            final store = await ref.read(packStoreProvider.future);
-            await store.renamePack(pack.identifier, name);
-            await library.reload();
-            if (mounted) {
-              showPeelSnack(context, 'Pack renamed.');
-            }
-          case _PackAction.delete:
-            final choice = await confirmDeletion(
-              context,
-              records.length,
-              pack: pack,
-            );
-            if (!mounted || choice == null) return;
-            await deleteWithUndo(
-              context,
-              ref,
-              records,
-              pack: pack,
-              keepStickers: choice == DeleteChoice.packOnly,
-            );
+  Future<void> _sendNew(List<StickerRecord> waiting) =>
+      _runAction(_Task.send, () async {
+        if (waiting.length == 1) {
+          await sendToWhatsApp(
+            context,
+            ref,
+            waiting.single,
+            openSentScreen: false,
+          );
+        } else if (waiting.isNotEmpty) {
+          await sendWaitingStickers(
+            context,
+            ref,
+            ids: waiting.map((s) => s.id).toSet(),
+          );
         }
       });
+
+  Future<void> _browse(Future<LibraryAction?> Function() choose) =>
+      _runAction(_Task.browse, () async {
+        final action = await choose();
+        if (mounted && action != null) await action(context, ref);
+      });
+
+  Future<void> _openPack(PackEntry pack, List<StickerRecord> records) =>
+      _browse(() => _showPackSheet(context, pack: pack, stickers: records));
 
   void _toggleSelection(String id) {
     if (_busy) return;
@@ -217,13 +190,13 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
   void _cancelSelection() => setState(_selected.clear);
 
   Future<void> _sendSelected(List<StickerRecord> records) =>
-      _runAction(() async {
+      _runAction(_Task.selection, () async {
         final sent = await sendSelection(context, ref, records);
         if (mounted && sent) _cancelSelection();
       });
 
   Future<void> _deleteSelected(List<StickerRecord> records) =>
-      _runAction(() async {
+      _runAction(_Task.selection, () async {
         final choice = await confirmDeletion(
           context,
           records.length,
@@ -303,7 +276,19 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       if (_selecting) {
         _toggleSelection(record.id);
       } else {
-        showStickerDetail(context, ref, record);
+        final id = record.packIdentifier;
+        _browse(
+          () => showStickerDetail(
+            context,
+            record,
+            initialPack: id == null
+                ? null
+                : _packs
+                      .where((p) => p.pack.identifier == id)
+                      .firstOrNull
+                      ?.pack,
+          ),
+        );
       }
     },
   );
@@ -363,7 +348,7 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
         ? null
         : PendingStickersAction(
             waiting: waiting,
-            sending: _busy,
+            sending: _task == _Task.send,
             send: () => _sendNew(waiting),
             // Above the stickers, it must not push them off the screen.
             compact: inline,
@@ -589,13 +574,10 @@ class _SectionLabel extends StatelessWidget {
   );
 }
 
-enum _PackAction { addAgain, rename, delete }
-
 /// Return the choice to the library so the next sheet opens on the
 /// library's own route, even if removing this pack empties the shelf.
-Future<_PackAction?> _showPackSheet(
-  BuildContext context,
-  WidgetRef ref, {
+Future<LibraryAction?> _showPackSheet(
+  BuildContext context, {
   required PackEntry pack,
   required List<StickerRecord> stickers,
 }) {
@@ -605,7 +587,37 @@ Future<_PackAction?> _showPackSheet(
   final status =
       packNotice(pack, isIOS: isIOS) ??
       (isIOS ? 'Sent to WhatsApp' : 'In WhatsApp');
-  return showPeelSheet<_PackAction>(
+  Future<void> send(BuildContext host, WidgetRef ref) => sendToWhatsApp(
+    host,
+    ref,
+    stickers.first,
+    again: true,
+    openSentScreen: false,
+  );
+
+  Future<void> rename(BuildContext host, WidgetRef ref) async {
+    final name = await choosePackName(host, current: pack.name);
+    if (!host.mounted || name == null || name == pack.name) return;
+    final library = ref.read(libraryProvider.notifier);
+    final store = await ref.read(packStoreProvider.future);
+    await store.renamePack(pack.identifier, name);
+    await library.reload();
+    if (host.mounted) showPeelSnack(host, 'Pack renamed.');
+  }
+
+  Future<void> delete(BuildContext host, WidgetRef ref) async {
+    final choice = await confirmDeletion(host, stickers.length, pack: pack);
+    if (!host.mounted || choice == null) return;
+    await deleteWithUndo(
+      host,
+      ref,
+      stickers,
+      pack: pack,
+      keepStickers: choice == DeleteChoice.packOnly,
+    );
+  }
+
+  return showPeelSheet<LibraryAction>(
     context,
     (ctx) => ConstrainedBox(
       constraints: BoxConstraints(
@@ -617,10 +629,40 @@ Future<_PackAction?> _showPackSheet(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            GridView.count(
+              primary: false,
+              physics: const NeverScrollableScrollPhysics(),
+              shrinkWrap: true,
+              padding: const EdgeInsets.only(bottom: 20),
+              crossAxisCount: 3,
+              mainAxisSpacing: 10,
+              crossAxisSpacing: 10,
+              children: [
+                for (final r in stickers)
+                  StickerTile(
+                    record: r,
+                    background: PeelColors.paper,
+                    onTap: () async {
+                      if (ModalRoute.isCurrentOf(ctx) != true) return;
+                      final action = await showStickerDetail(
+                        ctx,
+                        r,
+                        initialPack: pack,
+                      );
+                      // Only leave the pack for an action that needs the library.
+                      if (action != null &&
+                          ctx.mounted &&
+                          ModalRoute.isCurrentOf(ctx) == true) {
+                        Navigator.of(ctx).pop(action);
+                      }
+                    },
+                  ),
+              ],
+            ),
             PrimaryPillButton(
               label: resend.label,
               leading: const Icon(Icons.refresh_rounded, size: 21),
-              onPressed: () => Navigator.of(ctx).pop(_PackAction.addAgain),
+              onPressed: () => Navigator.of(ctx).pop(send),
             ),
             if (resend.notice case final notice?) ...[
               const SizedBox(height: 8),
@@ -636,44 +678,14 @@ Future<_PackAction?> _showPackSheet(
                 LibraryActionRow(
                   icon: Icons.edit_outlined,
                   label: 'Rename pack',
-                  onTap: () => Navigator.of(ctx).pop(_PackAction.rename),
+                  onTap: () => Navigator.of(ctx).pop(rename),
                 ),
                 LibraryActionRow(
                   icon: Icons.delete_outline_rounded,
                   label: 'Delete pack',
                   destructive: true,
-                  onTap: () => Navigator.of(ctx).pop(_PackAction.delete),
+                  onTap: () => Navigator.of(ctx).pop(delete),
                 ),
-              ],
-            ),
-            const SizedBox(height: 20),
-            GridView.count(
-              primary: false,
-              physics: const NeverScrollableScrollPhysics(),
-              shrinkWrap: true,
-              padding: const EdgeInsets.only(bottom: 8),
-              crossAxisCount: 3,
-              mainAxisSpacing: 14,
-              crossAxisSpacing: 14,
-              children: [
-                for (final r in stickers)
-                  StickerTile(
-                    record: r,
-                    onTap: () {
-                      if (ModalRoute.isCurrentOf(ctx) != true) return;
-                      showStickerDetail(
-                        context,
-                        ref,
-                        r,
-                        closePack: () {
-                          if (ctx.mounted &&
-                              ModalRoute.isCurrentOf(ctx) == true) {
-                            Navigator.of(ctx).pop();
-                          }
-                        },
-                      );
-                    },
-                  ),
               ],
             ),
           ],
@@ -693,6 +705,7 @@ class StickerTile extends StatelessWidget {
     this.selected,
     this.featured = false,
     this.showStatus = false,
+    this.background,
   });
   final StickerRecord record;
   final VoidCallback onTap;
@@ -702,6 +715,7 @@ class StickerTile extends StatelessWidget {
   final bool? selected;
   final bool featured;
   final bool showStatus;
+  final Color? background;
 
   @override
   Widget build(BuildContext context) {
@@ -713,7 +727,7 @@ class StickerTile extends StatelessWidget {
     final hasBadge = moving || record.hasSound;
     final swatch = selected == true
         ? Color.lerp(PeelColors.surface, PeelColors.ink, 0.08)!
-        : PeelColors.surface;
+        : background ?? PeelColors.surface;
     final shape = RoundedSuperellipseBorder(
       borderRadius: BorderRadius.circular(featured ? 36 : 22),
       side: selected == true

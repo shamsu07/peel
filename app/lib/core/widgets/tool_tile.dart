@@ -65,11 +65,8 @@ class ToolTile extends StatelessWidget {
                     Text(
                       label,
                       textAlign: TextAlign.center,
-                      style: PeelType.caption(color: PeelColors.ink).copyWith(
-                        fontWeight: selected
-                            ? FontWeight.w700
-                            : FontWeight.w600,
-                      ),
+                      style: PeelType.caption(color: PeelColors.ink)
+                          .copyWith(fontWeight: FontWeight.w600),
                     ),
                   ],
                 ),

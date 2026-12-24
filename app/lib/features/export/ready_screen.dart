@@ -81,25 +81,20 @@ class _ReadyScreenState extends ConsumerState<ReadyScreen> {
         ],
       ),
       primary: PrimaryPillButton.whatsApp(
-        label: _sending
-            ? 'Preparing…'
-            : update
-            ? 'Send updated pack'
-            : 'Add to WhatsApp',
-        leading: Icon(
-          _sending ? Icons.hourglass_top_rounded : Icons.add_rounded,
-          size: 20,
-        ),
-        onPressed: _sending
-            ? null
-            : () async {
-                setState(() => _sending = true);
-                try {
-                  await sendToWhatsApp(context, ref, record, again: update);
-                } finally {
-                  if (mounted) setState(() => _sending = false);
-                }
-              },
+        label: update ? 'Send updated pack' : 'Add to WhatsApp',
+        progress: _sending && ModalRoute.isCurrentOf(context) == true
+            ? 'Preparing for WhatsApp'
+            : null,
+        leading: const Icon(Icons.add_rounded, size: 20),
+        onPressed: () async {
+          if (_sending) return;
+          setState(() => _sending = true);
+          try {
+            await sendToWhatsApp(context, ref, record, again: update);
+          } finally {
+            if (mounted) setState(() => _sending = false);
+          }
+        },
       ),
     );
   }

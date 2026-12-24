@@ -111,11 +111,8 @@ class SelectionActions extends StatelessWidget {
                 children: [
                   Expanded(
                     child: PrimaryPillButton(
-                      label: busy
-                          ? 'Working…'
-                          : hint == null
-                          ? 'Add to a pack'
-                          : 'Add',
+                      label: hint == null ? 'Add to a pack' : 'Add',
+                      progress: busy && hint == null ? 'Working' : null,
                       onPressed: busy || hint != null ? null : add,
                     ),
                   ),

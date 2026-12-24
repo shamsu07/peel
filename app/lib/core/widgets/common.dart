@@ -211,8 +211,8 @@ Future<T?> showPeelSheet<T>(BuildContext context, WidgetBuilder builder) =>
       sheetAnimationStyle: MediaQuery.disableAnimationsOf(context)
           ? AnimationStyle.noAnimation
           : const AnimationStyle(
-              duration: Duration(milliseconds: 285),
-              reverseDuration: Duration(milliseconds: 205),
+              duration: Duration(milliseconds: 260),
+              reverseDuration: Duration(milliseconds: 200),
             ),
       backgroundColor: PeelColors.surface,
       barrierColor: const Color(0x66111113),
@@ -467,6 +467,7 @@ class _ReadyPillState extends State<ReadyPill> {
                     const SizedBox(width: 4),
                     AnimatedRotation(
                       turns: _open ? 0.5 : 0,
+                      curve: Curves.easeOutCubic,
                       duration: duration,
                       child: Icon(
                         Icons.expand_more_rounded,
@@ -482,6 +483,8 @@ class _ReadyPillState extends State<ReadyPill> {
         ),
         AnimatedSize(
           duration: duration,
+          alignment: Alignment.topCenter,
+          curve: Curves.easeOutCubic,
           child: _open
               ? Container(
                   margin: const EdgeInsets.only(top: 10),

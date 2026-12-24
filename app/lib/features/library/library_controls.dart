@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/widgets/common.dart';
+import '../../core/widgets/peel_activity.dart';
 import '../../core/widgets/peel_press.dart';
 import '../../core/widgets/pill_buttons.dart';
 import '../../library/sticker_record.dart';
@@ -113,6 +114,7 @@ class LibraryTabs extends StatelessWidget {
                 CustomPaint(painter: _Underline(fraction), child: child),
             child: AnimatedDefaultTextStyle(
               duration: duration,
+              curve: Curves.easeOutCubic,
               style: PeelType.title(
                 size: 30,
                 color: colour,
@@ -123,10 +125,12 @@ class LibraryTabs extends StatelessWidget {
           const SizedBox(width: 6),
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Text(
-              '$count',
+            child: AnimatedDefaultTextStyle(
+              duration: duration,
+              curve: Curves.easeOutCubic,
               style: PeelType.caption(color: colour)
                   .copyWith(fontSize: 15, fontWeight: FontWeight.w600),
+              child: Text('$count'),
             ),
           ),
         ],
@@ -338,15 +342,11 @@ class PendingStickersAction extends StatelessWidget {
     final busy = sending && ModalRoute.isCurrentOf(context) == true;
     final count = waiting.length;
     final status = '$count sticker${count == 1 ? '' : 's'} not added yet';
-    final action = busy
-        ? 'Preparing…'
-        : compact
-        ? 'Add $count to WhatsApp'
-        : 'Add to WhatsApp';
+    final action = compact ? 'Add $count to WhatsApp' : 'Add to WhatsApp';
     final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
     final onTap = sending ? null : send;
     return Semantics(
-      label: '$status. $action',
+      label: busy ? 'Preparing for WhatsApp' : '$status. $action',
       button: true,
       enabled: !sending,
       onTap: onTap,
@@ -399,30 +399,24 @@ class PendingStickersAction extends StatelessWidget {
                                 .copyWith(fontWeight: FontWeight.w600),
                           ),
                         ),
-                        if (busy)
-                          SizedBox.square(
-                            dimension: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: PeelColors.ink,
+                        if (!compact) ...[
+                          const SizedBox(width: 6),
+                          Text(
+                            '$count',
+                            style: PeelType.body().copyWith(
+                              fontWeight: FontWeight.w500,
                             ),
-                          )
-                        else ...[
-                          if (!compact) ...[
-                            const SizedBox(width: 6),
-                            Text(
-                              '$count',
-                              style: PeelType.body().copyWith(
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                          Icon(
+                          ),
+                        ],
+                        PeelBusy(
+                          progress: busy ? 'Preparing for WhatsApp' : null,
+                          color: PeelColors.ink,
+                          child: Icon(
                             Icons.chevron_right_rounded,
                             size: 22,
                             color: PeelColors.muted,
                           ),
-                        ],
+                        ),
                       ],
                     ),
                   );

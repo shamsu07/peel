@@ -26,10 +26,10 @@ class MakingScreen extends ConsumerStatefulWidget {
 
 class _MakingScreenState extends ConsumerState<MakingScreen> {
   VideoMaking? _making;
-  MakingUpdate _update = const MakingUpdate(MakingStage.framing, 0);
+  final _progress = ValueNotifier<double>(0);
+  bool _publishing = false;
   Uint8List? _frame;
   String? _error;
-  final _watch = Stopwatch()..start();
 
   @override
   void initState() {
@@ -53,7 +53,11 @@ class _MakingScreenState extends ConsumerState<MakingScreen> {
       library: library,
       native: native,
       onUpdate: (u) {
-        if (mounted) setState(() => _update = u);
+        if (!mounted) return;
+        _progress.value = u.fraction;
+        if (u.stage == MakingStage.publishing) {
+          setState(() => _publishing = true);
+        }
       },
       onDone: (record) async {
         if (!mounted) return;
@@ -66,7 +70,11 @@ class _MakingScreenState extends ConsumerState<MakingScreen> {
       },
       onError: (e) {
         ErrorLog.record('make video sticker', e);
-        if (mounted) setState(() => _error = '$e');
+        if (!mounted) return;
+        setState(() {
+          _publishing = false;
+          _error = '$e';
+        });
       },
     );
   }
@@ -74,6 +82,7 @@ class _MakingScreenState extends ConsumerState<MakingScreen> {
   @override
   void dispose() {
     _making?.cancel();
+    _progress.dispose();
     super.dispose();
   }
 
@@ -83,32 +92,8 @@ class _MakingScreenState extends ConsumerState<MakingScreen> {
     Navigator.of(context).maybePop();
   }
 
-  bool get _publishing =>
-      _error == null && _update.stage == MakingStage.publishing;
-
-  String _eta() {
-    final f = _update.fraction;
-    if (f < 0.08) return 'Getting started';
-    final total = _watch.elapsedMilliseconds / f;
-    final left = ((total - _watch.elapsedMilliseconds) / 1000).ceil();
-    return left <= 1 ? 'Almost done' : 'About $left seconds left';
-  }
-
-  String _stageTitle() => switch (_update.stage) {
-    MakingStage.framing => 'Framing clip…',
-    MakingStage.squeezing => 'Compressing clip…',
-    MakingStage.source => 'Saving clip…',
-    MakingStage.sound =>
-      ref.read(videoDraftProvider)?.sound != null
-          ? 'Adding sound…'
-          : 'Saving video…',
-    MakingStage.checking => 'Checking sticker…',
-    MakingStage.publishing => 'Saving sticker…',
-  };
-
   @override
   Widget build(BuildContext context) {
-    final pct = (_update.fraction * 100).round();
     return PopScope(
       canPop: !_publishing,
       child: Scaffold(
@@ -179,7 +164,7 @@ class _MakingScreenState extends ConsumerState<MakingScreen> {
                                     liveRegion: true,
                                     child: Text(
                                       _error == null
-                                          ? _stageTitle()
+                                          ? 'Making sticker…'
                                           : 'Couldn’t save sticker',
                                       textAlign: TextAlign.center,
                                       style: PeelType.title(size: 28),
@@ -192,38 +177,12 @@ class _MakingScreenState extends ConsumerState<MakingScreen> {
                                       style: PeelType.body(),
                                       textAlign: TextAlign.center,
                                     )
-                                  else ...[
-                                    ClipRSuperellipse(
-                                      borderRadius: BorderRadius.circular(5),
-                                      child: LinearProgressIndicator(
-                                        semanticsLabel: 'Making your sticker',
-                                        value: _update.fraction,
-                                        minHeight: 10,
-                                        color: PeelColors.ink,
-                                        backgroundColor: PeelColors.track,
-                                      ),
+                                  else
+                                    ValueListenableBuilder<double>(
+                                      valueListenable: _progress,
+                                      builder: (_, progress, _) =>
+                                          MakingProgress(progress),
                                     ),
-                                    const SizedBox(height: 12),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            _eta(),
-                                            style: PeelType.body(),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 12),
-                                        Text(
-                                          '$pct%',
-                                          style: PeelType.label().copyWith(
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
                                   const SizedBox(height: 24),
                                 ],
                               ),
@@ -234,11 +193,7 @@ class _MakingScreenState extends ConsumerState<MakingScreen> {
                     ),
                     const SizedBox(height: 8),
                     SecondaryPillButton(
-                      label: _publishing
-                          ? 'Saving…'
-                          : _error == null
-                          ? 'Cancel'
-                          : 'Back to editor',
+                      label: _error == null ? 'Cancel' : 'Back to editor',
                       onPressed: _publishing ? null : _cancel,
                     ),
                   ],
@@ -250,4 +205,31 @@ class _MakingScreenState extends ConsumerState<MakingScreen> {
       ),
     );
   }
+}
+
+/// Only this bar repaints as frames are encoded. Keep the preview still.
+class MakingProgress extends StatelessWidget {
+  const MakingProgress(this.fraction, {super.key});
+  final double fraction;
+
+  @override
+  Widget build(BuildContext context) => RepaintBoundary(
+    child: TweenAnimationBuilder<double>(
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : const Duration(milliseconds: 180),
+      tween: Tween(begin: 0, end: fraction),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, _) => LinearProgressIndicator(
+        semanticsLabel: 'Making sticker',
+        value: value,
+        minHeight: 7,
+        borderRadius: BorderRadius.circular(4),
+        stopIndicatorRadius: 0,
+        trackGap: 0,
+        color: PeelColors.ink,
+        backgroundColor: PeelColors.track,
+      ),
+    ),
+  );
 }

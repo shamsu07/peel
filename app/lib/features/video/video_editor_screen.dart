@@ -15,6 +15,7 @@ import '../../core/design/tokens.dart';
 import '../../core/design/typography.dart';
 import '../../core/routing/routes.dart';
 import '../../core/widgets/framing_gestures.dart';
+import '../../core/widgets/peel_activity.dart';
 import '../../core/widgets/peel_segmented.dart';
 import '../../core/widgets/pill_buttons.dart';
 import '../../create/drafts.dart';
@@ -654,8 +655,10 @@ class _CropPreviewState extends State<_CropPreview> {
                     }
                     if (!value.isInitialized) {
                       return Center(
-                        child: CircularProgressIndicator(
+                        child: PeelBusy(
+                          progress: 'Loading preview',
                           color: PeelPairs.lilac.ink,
+                          child: const SizedBox.square(dimension: 24),
                         ),
                       );
                     }

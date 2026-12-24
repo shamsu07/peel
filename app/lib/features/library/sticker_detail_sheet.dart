@@ -8,6 +8,7 @@ import '../../core/widgets/common.dart';
 import '../../core/widgets/pill_buttons.dart';
 import '../../create/edit_sticker.dart';
 import '../../library/sticker_record.dart';
+import '../../whatsapp/pack_models.dart';
 import '../export/export_layout.dart';
 import '../export/sticker_actions.dart';
 import '../export/sticker_preview.dart';
@@ -16,32 +17,28 @@ import 'lifecycle_actions.dart';
 
 // Use the library's context and ref after dismissing the preview. An action
 // can outlive both the preview and the pack it was opened from.
-typedef _DetailAction = Future<void> Function(BuildContext, WidgetRef);
+typedef LibraryAction = Future<void> Function(BuildContext, WidgetRef);
 
-Future<void> showStickerDetail(
+/// A dismissal returns null. The library runs a chosen action after all
+/// covering sheets have closed so editing, confirmation and Undo are visible.
+Future<LibraryAction?> showStickerDetail(
   BuildContext context,
-  WidgetRef ref,
   StickerRecord record, {
-  VoidCallback? closePack,
-}) async {
-  final action = await showPeelSheet<_DetailAction>(
-    context,
-    (_) => _DetailSheet(record),
-  );
-  // Close, drag, back and a tap on the scrim all leave the pack untouched.
-  if (action == null || !context.mounted) return;
-  closePack?.call();
-  await action(context, ref);
-}
+  PackEntry? initialPack,
+}) => showPeelSheet<LibraryAction>(
+  context,
+  (_) => _DetailSheet(record, initialPack),
+);
 
 class _DetailSheet extends ConsumerWidget {
-  const _DetailSheet(this.record);
+  const _DetailSheet(this.record, this.initialPack);
 
   final StickerRecord record;
+  final PackEntry? initialPack;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    void choose(_DetailAction action) => Navigator.of(context).pop(action);
+    void choose(LibraryAction action) => Navigator.of(context).pop(action);
 
     final r =
         ref
@@ -52,8 +49,12 @@ class _DetailSheet extends ConsumerWidget {
         record;
     final id = r.packIdentifier;
     final membership = id == null ? null : ref.watch(stickerPackProvider(id));
-    final checking = membership?.isLoading == true && !membership!.hasValue;
-    final pack = membership?.value;
+    // Keep the first frame at the final height while rechecking membership.
+    final loading = membership?.isLoading == true && !membership!.hasValue;
+    final pack = loading && initialPack?.identifier == id
+        ? initialPack
+        : membership?.value;
+    final checking = loading && pack == null;
     final isIOS = Theme.of(context).platform == TargetPlatform.iOS;
     final assigned = pack?.everSent == true;
     final localChanges =

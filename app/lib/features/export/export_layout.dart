@@ -105,13 +105,13 @@ class ExportResult extends StatelessWidget {
         : Center(
             child: TweenAnimationBuilder<double>(
               duration: entrance
-                  ? const Duration(milliseconds: 380)
+                  ? const Duration(milliseconds: 290)
                   : Duration.zero,
               tween: Tween(begin: entrance ? 0 : 1, end: 1),
-              curve: Curves.easeOutBack,
+              curve: Curves.easeOutCubic,
               builder: (_, t, child) => Transform.rotate(
-                angle: -0.15 + 0.11 * t,
-                child: Transform.scale(scale: 0.86 + 0.14 * t, child: child),
+                angle: -0.08 + 0.04 * t,
+                child: Transform.scale(scale: 0.94 + 0.06 * t, child: child),
               ),
               child: sticker!(size),
             ),

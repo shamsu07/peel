@@ -33,9 +33,8 @@ class PhotoEditorScreen extends ConsumerStatefulWidget {
 }
 
 class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
-  bool _saving = false;
+  EditorSave? _saving;
   bool _previewNewSound = false;
-  PhotoStage _stage = PhotoStage.rendering;
   late final PhotoDraft? _initial;
   // Switching between modes should not throw away careful framing.
   (double, Offset) _otherFrame = (1, Offset.zero);
@@ -139,8 +138,8 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
   }
 
   Future<void> _save(PhotoDraft draft, {bool asCopy = false}) async {
-    if (_saving) return;
-    setState(() => _saving = true);
+    if (_saving != null) return;
+    setState(() => _saving = asCopy ? EditorSave.copy : EditorSave.sticker);
     try {
       final native = ref.read(nativeProvider);
       final notifier = ref.read(libraryProvider.notifier);
@@ -149,9 +148,6 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
         library: await ref.read(libraryStoreProvider.future),
         native: native,
         asCopy: asCopy,
-        onUpdate: (stage) {
-          if (mounted) setState(() => _stage = stage);
-        },
       );
       await notifier.showSaved(record);
       if (!mounted) return;
@@ -161,7 +157,7 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
       await ErrorLog.record('save photo sticker', e, st);
       if (mounted) {
         showPeelSnack(context, 'Couldn’t save the sticker. Please try again.');
-        setState(() => _saving = false);
+        setState(() => _saving = null);
       }
     }
   }
@@ -218,17 +214,8 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
                     sound != null ||
                     c.mode != original?.mode),
       discardTitle: editing ? 'Discard changes?' : 'Discard this sticker?',
-      busy: _saving,
-      action: _saving
-          ? switch (_stage) {
-              PhotoStage.rendering => 'Making sticker…',
-              PhotoStage.images => 'Saving photo…',
-              PhotoStage.sound => 'Adding sound…',
-              PhotoStage.saving => 'Saving…',
-            }
-          : editing
-          ? 'Save changes'
-          : 'Save sticker',
+      saving: _saving,
+      action: editing ? 'Save changes' : 'Save sticker',
       onSaveCopy: editing ? () => _save(draft, asCopy: true) : null,
       onCommit: () => _save(draft),
       body: (context, box) {
@@ -342,7 +329,8 @@ class _PhotoEditorScreenState extends ConsumerState<PhotoEditorScreen> {
                   padding: const EdgeInsets.fromLTRB(6, 6, 16, 6),
                   child: Row(
                     children: [
-                      if (!_saving && ModalRoute.isCurrentOf(context) == true)
+                      if (_saving == null &&
+                          ModalRoute.isCurrentOf(context) == true)
                         SoundPlayButton(
                           key: ValueKey(sound),
                           autoplay: _previewNewSound,

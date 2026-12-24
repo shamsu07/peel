@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-/// Gives the surface under a finger a little spring. The inner control owns
+/// A small, reversible press without overshoot. The inner control owns
 /// the tap, focus and semantics. Scrolling cancels the effect straight away.
 class PeelPress extends StatefulWidget {
   const PeelPress({super.key, required this.child, this.enabled = true});
@@ -15,17 +15,24 @@ class PeelPress extends StatefulWidget {
 class _PeelPressState extends State<PeelPress> {
   PointerDownEvent? _down;
 
+  @override
+  void didUpdateWidget(PeelPress oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled) _down = null;
+  }
+
   void _release(PointerEvent event) {
     if (_down?.pointer == event.pointer) setState(() => _down = null);
   }
 
   @override
   Widget build(BuildContext context) {
-    final animate = widget.enabled && !MediaQuery.disableAnimationsOf(context);
-    final pressed = animate && _down != null;
+    final reduced = MediaQuery.disableAnimationsOf(context);
+    final enabled = widget.enabled && !reduced;
+    final pressed = enabled && _down != null;
     return Listener(
       onPointerDown: (event) {
-        if (animate && _down == null) setState(() => _down = event);
+        if (enabled && _down == null) setState(() => _down = event);
       },
       onPointerMove: (event) {
         if (_down case final down?) {
@@ -35,11 +42,11 @@ class _PeelPressState extends State<PeelPress> {
       onPointerCancel: _release,
       onPointerUp: _release,
       child: AnimatedScale(
-        scale: pressed ? 0.97 : 1,
-        duration: !animate
+        scale: pressed ? 0.982 : 1,
+        duration: reduced
             ? Duration.zero
-            : Duration(milliseconds: pressed ? 85 : 185),
-        curve: pressed ? Curves.easeOutCubic : Curves.easeOutBack,
+            : Duration(milliseconds: pressed ? 80 : 150),
+        curve: Curves.easeOutCubic,
         child: widget.child,
       ),
     );

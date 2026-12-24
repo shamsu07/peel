@@ -59,6 +59,7 @@ class _Store extends Fake implements LibraryStore {
   bool undone = false;
   bool finished = false;
   List<StickerRecord>? records;
+  Completer<void>? beforeRemove;
 
   @override
   File file(String name) => File('build/missing/$name');
@@ -76,6 +77,7 @@ class _Store extends Fake implements LibraryStore {
     pack = deletePack;
     kept = keepStickers;
     removed = ids.toSet();
+    if (beforeRemove != null) await beforeRemove!.future;
     final before = records?.toList();
     records?.removeWhere((r) => removed!.contains(r.id));
     return LibraryDeletion(
@@ -174,6 +176,7 @@ Future<void> _pump(
   Widget screen,
   List<StickerRecord> stickers, {
   double scale = 2,
+  bool animations = false,
   TargetPlatform? platform,
   List<PackEntry> packs = const [_pack],
   LibraryStore? store,
@@ -203,7 +206,7 @@ Future<void> _pump(
           data: MediaQuery.of(context).copyWith(
             textScaler: TextScaler.linear(scale),
             padding: const EdgeInsets.only(top: 24, bottom: 20),
-            disableAnimations: true,
+            disableAnimations: !animations,
           ),
           child: child!,
         ),
@@ -247,6 +250,7 @@ void main() {
       const HomeScreen(),
       [for (var i = 0; i < 24; i++) _sticker(i, sent: true)],
       scale: 1,
+      animations: true,
       packs: [_pack.copyWith(name: 'Pets')],
       platform: TargetPlatform.iOS,
     );
@@ -258,8 +262,10 @@ void main() {
     final position = tester.getCenter(tile);
     for (final dismiss in ['close', 'back', 'swipe', 'outside']) {
       await tester.tap(tile);
-      await tester.pumpAndSettle();
+      await tester.pump();
       expect(find.text('Sent in Pets'), findsOneWidget);
+      expect(find.text('Move to another pack'), findsOneWidget);
+      await tester.pumpAndSettle();
       switch (dismiss) {
         case 'close':
           await tester.tap(find.byTooltip('Close').hitTestable());
@@ -299,6 +305,7 @@ void main() {
       records,
       store: store,
       scale: 1,
+      animations: true,
       packs: [_pack.copyWith(name: 'Pets')],
       platform: TargetPlatform.iOS,
     );
@@ -319,9 +326,16 @@ void main() {
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
     await openSticker();
+    store.beforeRemove = Completer<void>();
     await tap(tester, 'Delete sticker');
     expect(find.byType(BottomSheet), findsNothing);
     expect(store.removed, {'1'});
+    // A quick tap while the library is writing must not reopen stale members
+    // or cover the Undo action with another pack sheet.
+    await tap(tester, 'Pets');
+    expect(find.byType(BottomSheet), findsNothing);
+    store.beforeRemove!.complete();
+    await tester.pumpAndSettle();
     expect(find.text('1 sticker'), findsOneWidget);
     await tap(tester, 'Undo');
     expect(store.undone, isTrue);
