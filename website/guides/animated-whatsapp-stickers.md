@@ -4,7 +4,7 @@ seo_title: How to Make Animated WhatsApp Stickers from a Video
 description: Turn any video clip into a moving WhatsApp sticker. Trim it, add text and add it to WhatsApp, free and on your phone.
 link: Make moving stickers from videos
 order: 2
-updated: 2026-12-03
+updated: 2026-12-24
 ---
 # How to make animated WhatsApp stickers from a video
 
@@ -12,10 +12,14 @@ A laugh, a wave or a dramatic eye-roll says more when it moves. Here’s how to 
 
 ## Make the sticker
 
-1. Open Peel and tap **Video**. Pick a clip from your phone.
+1. Open Peel. If you already have stickers, tap **New sticker**. Tap **Choose a video** and pick a clip.
 2. Trim it to the moment you want. Moving stickers can be up to 10 seconds, but 2 to 4 seconds loops best.
 3. Add text if you like, then tap **Save sticker**.
-4. Put it in a pack and tap **Add to WhatsApp**.
+4. Tap **Add to WhatsApp**, choose a pack or name a new one, then confirm in WhatsApp.
+
+## Change the timing later
+
+For stickers made in Peel 1.3.0 or later, tap **Edit sticker** to shorten or reframe the square clip you saved. Choose **Save as a copy** to try a different cut and keep both versions. To use a part of the original video outside that clip, start a new sticker.
 
 ## Why shorter looks better
 

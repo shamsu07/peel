@@ -4,7 +4,7 @@ seo_title: How to Make WhatsApp Stickers with Sound (Audio Stickers)
 description: Make WhatsApp sound stickers from your voice, a song or a video’s sound, and add them to your packs in one tap. How it works and what you need.
 link: Make stickers with sound
 order: 3
-updated: 2026-12-16
+updated: 2026-12-24
 ---
 # How to make WhatsApp stickers with sound
 
@@ -19,13 +19,17 @@ WhatsApp has stickers that play a sound when someone taps them: a laugh, a catch
 
 ## Make one with Peel
 
-1. Tap **New sticker** and pick a photo or a video.
-2. Add a sound. On a photo, tap **Add sound**. On a video, keep its **Original** sound or switch to **New sound**.
+1. Tap **Choose a photo** or **Choose a video**. If you already have stickers, tap **New sticker** first.
+2. Add a sound. On a photo, tap **Add sound**. On a video, keep its **Original** sound or tap **Add sound** to replace it.
 3. Choose where the sound comes from: **Record** your voice, pick an **Audio file**, or take it **From a video**.
 4. Trim it. Drag the ends to keep just the part you want, slide it along, and play it back. Tap **Use this sound**.
-5. Tap **Save sticker**, then **Add to WhatsApp**.
+5. Tap **Save sticker**, then **Add to WhatsApp**. Choose a pack or name a new one and confirm in WhatsApp.
 
 That’s it: the sticker and its sound are in your WhatsApp sticker tray. A video sticker can also stretch or cut its clip to match the length of the sound.
+
+## Change a saved sound
+
+Open the sticker and tap **Edit sticker**. For stickers made before Peel 1.3.0, tap **Change sound** instead. Save your changes or keep the original with **Save as a copy**.
 
 ## Can’t hear the sound?
 

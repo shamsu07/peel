@@ -29,7 +29,10 @@
   thing, cuts it out and adds a white sticker edge.
 - **Moving stickers** from any video, trimmed to WhatsApp's limits.
 - **Text** in two sizes, **sound** from your voice or an audio file.
-- **Packs** you can name, sent to WhatsApp or WhatsApp Business in one tap.
+- **Edit a saved sticker** to change its framing, text or sound. Keep its
+  place in the pack or save a copy.
+- **Manage packs.** Move stickers, rename a pack or delete it and keep the
+  stickers. Send your packs to WhatsApp or WhatsApp Business.
 - **Copy** a sticker and paste it straight into a chat (moving stickers
   copy as a GIF).
 - **Light and dark mode**, following your phone.

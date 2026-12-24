@@ -1,8 +1,8 @@
 # Peel backlog
 
-Last updated 23 December 2026. Versions 1.2.2 and 1.2.3 have shipped.
-Version 1.3.0 is in iPhone testing. See the [release notes](../releases/v1.3.0.md)
-and [device checklist](../testing/v1.3.0-ios.md).
+Peel [1.3.0 for Android](https://github.com/shamsu07/peel/releases/tag/v1.3.0)
+shipped on 24 December 2026. iPhone testing continues. See the
+[release notes](../releases/v1.3.0.md) and [device checklist](../testing/v1.3.0-ios.md).
 
 | File | What's in it |
 |---|---|
@@ -30,7 +30,7 @@ and [device checklist](../testing/v1.3.0-ios.md).
 | Open, not rechecked | Reported on 1.1.0. The code wasn't looked at again. |
 | Recheck | The screen or code was redone since it was reported, so it may be fixed. Try it before working on it. |
 | Partly fixed | Part of it is done. The rest is spelled out. |
-| In 1.3.0 testing | Implemented in the local candidate. Device verification is still open. |
+| In 1.3.0 testing | Included in the Android release. Device verification is still open. |
 | Fixed in x.y.z | Shipped. |
 
 ## Release status
@@ -40,7 +40,9 @@ and [device checklist](../testing/v1.3.0-ios.md).
    after cut-out on a real Android phone during the next Android pass.
 3. **1.3.0** covers index recovery, concurrent writes, sticker and pack
    changes (F1–F4, B3), drafts (F7), and library accessibility fixes.
-   Verify the upgrade and WhatsApp flows on iPhone first, then Android.
+   The published APK uses the same signing certificate as 1.2.3 and raises
+   the version code from 10203 to 10300. The Samsung upgrade, WhatsApp
+   handoff and memory checks remain open.
 4. Keep lower-priority rechecks, performance measurements, mixed packs (F5),
    creation shortcuts (F6) and store publishing (F8) open.
 

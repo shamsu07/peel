@@ -4,7 +4,7 @@ seo_title: How to Make WhatsApp Stickers from Your Photos (Free)
 description: Turn any photo into a WhatsApp sticker in under a minute. Cut out the background, add text and send it, free and with no account.
 link: Make stickers from your photos
 order: 1
-updated: 2026-12-03
+updated: 2026-12-24
 ---
 # How to make your own WhatsApp stickers
 
@@ -18,18 +18,24 @@ Your dog, your friend’s face, that one photo everyone laughs at: any photo can
 
 ## Make the sticker
 
-1. Open Peel and tap **Photo**. Pick a photo, or take one with the camera.
+1. Open Peel. If you already have stickers, tap **New sticker**. Tap **Choose a photo** or **Camera**.
 2. Peel finds the subject and removes the background. It happens on your phone, so nothing is uploaded.
 3. Add text if you like. There are four fonts and two sizes, and **White edge** gives it the classic cut-out border.
 4. Tap **Save sticker**.
 
 ## Add it to WhatsApp
 
-1. Put the sticker in a pack and give the pack a name.
-2. Tap **Add to WhatsApp**, then confirm in WhatsApp.
+1. Tap **Add to WhatsApp**.
+2. Choose an existing pack or name a new one, then confirm in WhatsApp.
 3. Open any chat and tap the sticker icon. Your pack is in the tray, ready to send.
 
 WhatsApp only accepts stickers in packs of 3 to 30. If you’ve made just one, Peel adds bonus stickers so you can still send it today.
+
+## Edit a sticker or change its pack
+
+Open a sticker made in Peel 1.3.0 or later and tap **Edit sticker**. Change the framing, text or sound. Tap **Save changes** to keep its place in the pack, or **Save as a copy** to keep the original too. Stickers from earlier versions have **Change sound**.
+
+To move a sticker, open it and tap **Move to another pack**. To rename or delete a pack, open it under **Packs** and scroll past the stickers. Deleting a pack keeps the stickers by default. If WhatsApp still shows the old version, open the updated pack in Peel and tap **Add again to WhatsApp**.
 
 ## Tips for stickers people actually use
 

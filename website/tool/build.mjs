@@ -246,7 +246,8 @@ function structuredData(index, origin, version, size) {
           'Video to moving sticker',
           'Text in two sizes',
           'Stickers with sound',
-          'Named sticker packs',
+          'Edit saved stickers or save a copy',
+          'Rename packs, move stickers and undo deletions',
           'Add to WhatsApp',
           'Light and dark mode',
         ],
@@ -551,7 +552,7 @@ function llmsTxt(index, guides, origin) {
 
 > ${meta('description')}
 
-Peel is a free, open-source sticker maker for WhatsApp on Android (iPhone coming soon). It turns photos into cut-out stickers and videos into moving stickers, adds text and sound, and adds named packs to WhatsApp. Everything runs on the phone: no account, no ads, no uploads.
+Peel is a free, open-source sticker maker for WhatsApp on Android (iPhone coming soon). Turn photos and videos into stickers, add text or sound and send packs to WhatsApp. Reopen a sticker to edit it or save a copy. Rename packs, move stickers and undo deletions. Peel processes your media on your phone. No account, ads or uploads.
 
 - [Home and download](${origin}/): download the Android app (APK).
 - [Privacy policy](${origin}/privacy)
