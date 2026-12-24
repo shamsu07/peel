@@ -239,6 +239,96 @@ void main() {
     }
   });
 
+  testWidgets('closing a preview returns to the same row in its pack', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      const HomeScreen(),
+      [for (var i = 0; i < 24; i++) _sticker(i, sent: true)],
+      scale: 1,
+      packs: [_pack.copyWith(name: 'Pets')],
+      platform: TargetPlatform.iOS,
+    );
+    await tap(tester, 'Packs');
+    await tap(tester, 'Pets');
+    final tile = find.byType(StickerTile).last;
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    final position = tester.getCenter(tile);
+    for (final dismiss in ['close', 'back', 'swipe', 'outside']) {
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+      expect(find.text('Sent in Pets'), findsOneWidget);
+      switch (dismiss) {
+        case 'close':
+          await tester.tap(find.byTooltip('Close').hitTestable());
+        case 'back':
+          await tester.binding.handlePopRoute();
+        case 'swipe':
+          await tester.flingFrom(
+            tester.getTopLeft(find.byType(BottomSheet).last) +
+                const Offset(160, 24),
+            const Offset(0, 200),
+            1400,
+          );
+        case 'outside':
+          await tester.tapAt(const Offset(10, 8));
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Sent in Pets'), findsNothing, reason: dismiss);
+      expect(find.byType(BottomSheet), findsOneWidget, reason: dismiss);
+      expect(find.text('Rename pack'), findsOneWidget);
+      expect(tester.getCenter(tile), position, reason: dismiss);
+      expect(tile.hitTestable(), findsOneWidget);
+    }
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(find.text('Pets').hitTestable(), findsOneWidget);
+  });
+
+  testWidgets('pack preview actions leave the editor and Undo accessible', (
+    tester,
+  ) async {
+    final records = [_sticker(1, sent: true), _sticker(2, sent: true)];
+    final store = _Store()..records = records;
+    await _pump(
+      tester,
+      const HomeScreen(),
+      records,
+      store: store,
+      scale: 1,
+      packs: [_pack.copyWith(name: 'Pets')],
+      platform: TargetPlatform.iOS,
+    );
+    await tap(tester, 'Packs');
+    Future<void> openSticker() async {
+      await tap(tester, 'Pets');
+      final tile = find.byType(StickerTile).first;
+      await tester.ensureVisible(tile);
+      await tester.pumpAndSettle();
+      await tester.tap(tile);
+      await tester.pumpAndSettle();
+    }
+
+    await openSticker();
+    await tap(tester, 'Change sound');
+    expect(find.byType(BottomSheet), findsOneWidget);
+    expect(find.text('Save as a copy'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await openSticker();
+    await tap(tester, 'Delete sticker');
+    expect(find.byType(BottomSheet), findsNothing);
+    expect(store.removed, {'1'});
+    expect(find.text('1 sticker'), findsOneWidget);
+    await tap(tester, 'Undo');
+    expect(store.undone, isTrue);
+    await tap(tester, 'Packs');
+    expect(find.text('2 stickers'), findsOneWidget);
+  });
+
   testWidgets('a removed pack stays on the shelf and re-adds by identifier', (
     tester,
   ) async {

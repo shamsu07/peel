@@ -14,46 +14,42 @@ import '../export/sticker_preview.dart';
 import 'library_action.dart';
 import 'lifecycle_actions.dart';
 
-/// Sticker details (canvas: Sticker details · share, delete).
+// Use the library's context and ref after dismissing the preview. An action
+// can outlive both the preview and the pack it was opened from.
+typedef _DetailAction = Future<void> Function(BuildContext, WidgetRef);
+
 Future<void> showStickerDetail(
   BuildContext context,
   WidgetRef ref,
-  StickerRecord record,
-) => showPeelSheet<void>(
-  context,
-  (_) => _DetailSheet(record: record, host: context, hostRef: ref),
-);
+  StickerRecord record, {
+  VoidCallback? closePack,
+}) async {
+  final action = await showPeelSheet<_DetailAction>(
+    context,
+    (_) => _DetailSheet(record),
+  );
+  // Close, drag, back and a tap on the scrim all leave the pack untouched.
+  if (action == null || !context.mounted) return;
+  closePack?.call();
+  await action(context, ref);
+}
 
-class _DetailSheet extends ConsumerStatefulWidget {
-  const _DetailSheet({
-    required this.record,
-    required this.host,
-    required this.hostRef,
-  });
+class _DetailSheet extends ConsumerWidget {
+  const _DetailSheet(this.record);
 
   final StickerRecord record;
 
-  /// The screen behind the sheet, for snack bars after it closes.
-  final BuildContext host;
-
-  // Sending can outlive the sheet. Keep using the library's scope after
-  // popping the modal.
-  final WidgetRef hostRef;
-
   @override
-  ConsumerState<_DetailSheet> createState() => _DetailSheetState();
-}
+  Widget build(BuildContext context, WidgetRef ref) {
+    void choose(_DetailAction action) => Navigator.of(context).pop(action);
 
-class _DetailSheetState extends ConsumerState<_DetailSheet> {
-  @override
-  Widget build(BuildContext context) {
     final r =
         ref
             .watch(libraryProvider)
             .value
-            ?.where((s) => s.id == widget.record.id)
+            ?.where((s) => s.id == record.id)
             .firstOrNull ??
-        widget.record;
+        record;
     final id = r.packIdentifier;
     final membership = id == null ? null : ref.watch(stickerPackProvider(id));
     final checking = membership?.isLoading == true && !membership!.hasValue;
@@ -130,10 +126,7 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
                 size: 21,
               ),
               label: r.recipe != null ? 'Edit sticker' : 'Change sound',
-              onPressed: () {
-                Navigator.of(context).pop();
-                editSticker(widget.host, widget.hostRef, r);
-              },
+              onPressed: () => choose((host, ref) => editSticker(host, ref, r)),
             ),
             const SizedBox(height: 14),
             LibraryActionGroup(
@@ -144,31 +137,29 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
                   note: resend?.notice,
                   onTap: checking
                       ? null
-                      : () {
-                          Navigator.of(context).pop();
-                          sendToWhatsApp(
-                            widget.host,
-                            widget.hostRef,
+                      : () => choose(
+                          (host, ref) => sendToWhatsApp(
+                            host,
+                            ref,
                             r,
                             again: assigned,
                             openSentScreen: false,
-                          );
-                        },
+                          ),
+                        ),
                 ),
                 if (assigned)
                   LibraryActionRow(
                     icon: Icons.drive_file_move_outline,
                     label: 'Move to another pack',
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      sendToWhatsApp(
-                        widget.host,
-                        widget.hostRef,
+                    onTap: () => choose(
+                      (host, ref) => sendToWhatsApp(
+                        host,
+                        ref,
                         r,
                         move: true,
                         openSentScreen: false,
-                      );
-                    },
+                      ),
+                    ),
                   ),
                 // Went into WhatsApp before packs carried sound.
                 if (r.sentToWhatsApp &&
@@ -178,10 +169,8 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
                   LibraryActionRow(
                     icon: Icons.volume_up_outlined,
                     label: 'Add its sound in WhatsApp',
-                    onTap: () {
-                      Navigator.of(context).pop();
-                      addSoundInWhatsApp(widget.host, widget.hostRef, r);
-                    },
+                    onTap: () =>
+                        choose((host, ref) => addSoundInWhatsApp(host, ref, r)),
                   ),
               ],
             ),
@@ -211,12 +200,11 @@ class _DetailSheetState extends ConsumerState<_DetailSheet> {
               icon: Icons.delete_outline_rounded,
               destructive: true,
               label: 'Delete sticker',
-              onTap: () {
-                Navigator.of(context).pop();
-                deleteWithUndo(widget.host, widget.hostRef, [
+              onTap: () => choose(
+                (host, ref) => deleteWithUndo(host, ref, [
                   r,
-                ], warnAboutCopy: assigned || r.sentToWhatsApp);
-              },
+                ], warnAboutCopy: assigned || r.sentToWhatsApp),
+              ),
             ),
           ],
         ),

@@ -165,9 +165,9 @@ class _LibraryScreenState extends ConsumerState<LibraryScreen>
       _runAction(() async {
         final action = await _showPackSheet(
           context,
+          ref,
           pack: pack,
           stickers: records,
-          onSticker: (r) => showStickerDetail(context, ref, r),
         );
         if (!mounted || action == null) return;
         switch (action) {
@@ -594,10 +594,10 @@ enum _PackAction { addAgain, rename, delete }
 /// Return the choice to the library so the next sheet opens on the
 /// library's own route, even if removing this pack empties the shelf.
 Future<_PackAction?> _showPackSheet(
-  BuildContext context, {
+  BuildContext context,
+  WidgetRef ref, {
   required PackEntry pack,
   required List<StickerRecord> stickers,
-  required void Function(StickerRecord) onSticker,
 }) {
   final n = stickers.length;
   final isIOS = Theme.of(context).platform == TargetPlatform.iOS;
@@ -660,8 +660,18 @@ Future<_PackAction?> _showPackSheet(
                   StickerTile(
                     record: r,
                     onTap: () {
-                      Navigator.of(ctx).pop();
-                      onSticker(r);
+                      if (ModalRoute.isCurrentOf(ctx) != true) return;
+                      showStickerDetail(
+                        context,
+                        ref,
+                        r,
+                        closePack: () {
+                          if (ctx.mounted &&
+                              ModalRoute.isCurrentOf(ctx) == true) {
+                            Navigator.of(ctx).pop();
+                          }
+                        },
+                      );
                     },
                   ),
               ],
