@@ -137,7 +137,7 @@ async function main() {
     .toFile(join(pub, 'og.png'));
 
   // ------------------------------------------------------------ references
-  for (const file of (await readdir(pub)).filter((f) => f.endsWith('.html'))) {
+  for (const file of (await readdir(pub)).filter((f) => /\.(html|css|js)$/.test(f))) {
     const path = join(pub, file);
     let html = await readFile(path, 'utf8');
     for (const [logical, hashed] of Object.entries(manifest)) {

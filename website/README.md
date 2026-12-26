@@ -1,238 +1,99 @@
 # Peel website
 
-One page to download Peel, plus `/privacy` for the app stores. Static
-HTML and CSS with a few lines of JS, served by Vercel from `public/`.
+[peelsticker.fun](https://www.peelsticker.fun/) hosts the Android download,
+sticker guides and privacy policy. The Android APK also checks
+[`/version.json`](https://www.peelsticker.fun/version.json) for updates.
 
-- **Android** visitors get a big "Download for Android" button for the APK
-  and three install steps.
-- **iPhone and iPad** visitors see "App Store, soon" and no APK.
-- **Desktop** visitors see a QR code that opens the page on their phone,
-  plus a small APK link. Phones never see the QR: a touch-only screen with
-  a desktop user agent (Chrome's "Desktop site" mode) counts as a phone.
-- **In-app browsers** (Instagram, Facebook, TikTok and other Android
-  WebViews) often can't save files, so they get "Open in your browser"
-  first, with the direct download as a fallback link.
+## Preview locally
 
-It follows the system light or dark setting and uses the app's own tokens,
-fonts, wordmark and stickers.
+Run these commands from the repository root. The static build uses Node.js
+18.3 or newer and needs no npm packages.
 
-## What's where
-
-| Path | What it is |
-|---|---|
-| `public/index.html` | The page. Its CSS and JS are inline, so the first paint needs no extra requests. Edit this by hand. |
-| `site.config.json` | The site URL and support email. The only place either is set. |
-| `public/privacy.html` | Built from `docs/store/privacy-policy.md`. Don't edit it; edit the Markdown and rebuild. |
-| `public/robots.txt`, `public/sitemap.xml` | Built from `siteUrl`. |
-| `public/assets/` | Fonts, stickers (AVIF and WebP), wordmark and the QR drawer. Names carry a content hash and are cached for a year. |
-| `public/download/peel.apk` | The APK. Built locally, ignored by git. |
-| `public/og.png`, icons, `site.webmanifest` | Share image and icons. |
-| `vercel.json` | Clean URLs, cache headers, APK headers, security headers. |
-| `.vercelignore` | Uploads only `public/` and `vercel.json`. |
-| `tool/build_apk.sh` | Builds the APK and updates the page. |
-| `tool/build.mjs` | Updates the page in place: APK version and size, site URL, JSON-LD, robots.txt, sitemap, privacy page. No dependencies. |
-| `tool/media.mjs` | Regenerates fonts, images and icons from `app/` and `design/`. Needs `npm install` in `tool/`. |
-
-## Build the APK
-
-```bash
-website/tool/build_apk.sh
+```sh
+node website/tool/build.mjs --offline
+node --test website/tool/build.test.mjs
+python3 -m http.server 4173 --bind 127.0.0.1 --directory website/public
 ```
 
-It runs, from `app/`:
+Open [the home page](http://127.0.0.1:4173/). The Python server needs
+`.html` on article URLs such as [privacy.html](http://127.0.0.1:4173/privacy.html).
+Use a Vercel preview to test clean URLs, redirects and the custom 404 page.
 
+## Make a change
+
+| To change | Edit |
+| --- | --- |
+| Home page and FAQ | [public/index.html](public/index.html) |
+| Sticker interaction, preview dialogs, QR and Android download flow | [public/peel.js](public/peel.js) |
+| Shared typography, colours and layout | [public/peel.css](public/peel.css) |
+| App previews | [public/screens/](public/screens/) |
+| Guides | [guides/](guides/) · Copy an existing file, keep its metadata fields and set `updated` to the revision date. The filename becomes the URL. |
+| Privacy policy | [docs/store/privacy-policy.md](../docs/store/privacy-policy.md) |
+| Article templates and generated metadata | [tool/build.mjs](tool/build.mjs) |
+| Domain, public contact and release repository | [site.config.json](site.config.json) |
+
+Rebuild after editing. The script updates the home page **in place** and
+generates the guides, privacy page, 404 page, manifest, sitemap, crawler
+files and update feed. Keep the shared head and guide markers, FAQ markup
+and download data attributes intact. Review and commit generated changes
+alongside their sources.
+
+`--site` and `--contact` (or `SITE_URL` and `SUPPORT_EMAIL`) write back to
+the config. With no support address, the privacy page directs general
+questions to public GitHub issues and warns against sharing personal data.
+
+### Refresh brand assets
+
+Only run this when the fonts, stickers, icons, wordmark or QR code change.
+The media tools require Node.js 20.9 or newer.
+
+```sh
+cd website/tool
+npm ci
+node media.mjs
+node build.mjs --offline
 ```
-flutter build apk --release --target-platform android-arm64 --obfuscate --split-debug-info=build/symbols/apk
-```
 
-then copies the result to `public/download/peel.apk` and writes the
-version (from `app/pubspec.yaml`) and size into the page. Keep
-`app/build/symbols/apk` for each version you publish: you need it to read
-crash stack traces.
+[media.mjs](tool/media.mjs) replaces `public/assets/` with content-hashed
+files and updates [the asset map](tool/assets.json). Keep screenshots in
+`public/screens/` so a rebuild preserves them. After updating the logo,
+home sticker or app previews, run `node design/readme/banner.mjs` from the
+repository root to regenerate both themes of the GitHub README artwork.
 
-The APK is arm64 only (about 20.6 MB for 1.0.0). Almost every Android phone
-from the last several years is arm64; a few very old or very cheap 32-bit
-phones will say "App not installed".
+## Deploy and release
 
-## Before the first deploy
+Vercel builds pushes to `main` with `website` as the project root.
+[vercel.json](vercel.json) runs `node tool/build.mjs`, serves `public/` and
+redirects `/download/peel.apk` to the latest GitHub release.
 
-1. **Site address.** Canonical links, share cards, JSON-LD, `robots.txt`
-   and `sitemap.xml` all need the real domain. Set `siteUrl` in
-   `site.config.json`, or run:
+The build reads the version from the release tag and the size from the
+`peel.apk` asset. With `--offline`, or if GitHub is unavailable, it reuses
+the checked-in version from `public/version.json` and size from the home
+page. A local test build can safely be ahead of the public download.
 
-   ```bash
-   node website/tool/build.mjs --site https://your-domain.example
-   ```
+To publish an APK, follow the [release guide](../docs/store/release.md).
+A matching `vX.Y.Z` tag triggers the [release workflow](../.github/workflows/release.yml).
+The download redirect follows the new release immediately. The page and
+update feed refresh on the next deployment. Set `VERCEL_DEPLOY_HOOK` for
+an automatic redeploy, or redeploy after publication. Run
+`node website/tool/build.mjs` online and commit the refreshed files to
+keep the offline fallback current.
 
-   (which saves it to the config). Until then, everything points at the
-   placeholder `https://peel.example`.
+### Signing
 
-2. **Privacy contact.** The policy ends with a highlighted
-   `[your support email]` placeholder. Set `supportEmail` in
-   `site.config.json`, or run:
+`website/tool/build_apk.sh --offline` creates a local arm64 test APK in
+`website/public/download/peel.apk`. Git ignores it. Without
+`app/android/key.properties`, the script warns and uses a debug key.
+Use the same signing certificate as the installed APK for in-place updates.
+**Uninstalling Peel deletes its local sticker library.**
 
-   ```bash
-   node website/tool/build.mjs --contact support@your-domain.example
-   ```
+## Check before shipping
 
-3. **Signing.** Read the next section before you share the APK with anyone.
-
-## Signing
-
-**Right now the APK is signed with the debug key**, because
-`app/android/key.properties` doesn't exist. `build_apk.sh` warns about
-this. A debug-signed APK installs and works, but:
-
-- the debug key lives in `~/.android/debug.keystore` on this Mac, so a
-  build from another machine can't update it;
-- nothing signed with a real key can update it either.
-
-Anyone who installs a debug-signed APK will have to uninstall it before
-installing a properly signed Peel, **and uninstalling deletes their
-stickers** (they live inside the app). So treat debug builds as test
-builds only.
-
-### The APK and Google Play
-
-Android installs an update only if it's signed with the same certificate
-as the installed app. New apps on Google Play must use **Play App
-Signing**. Google signs what users download from Play with the *app
-signing key*, not with the upload key in `key.properties`. If Google
-generates that key, you never get its private half. Then no APK you build
-can update a Play install, and no Play update can install over your APK.
-
-### Recommended: one signing key for both
-
-1. Create one key for signing the app, kept outside the repo and backed up
-   (see `docs/store/release.md`, section 2, for the `keytool` command).
-2. Point `app/android/key.properties` at it. From then on,
-   `build_apk.sh` signs the website APK with it.
-3. When you create the app in Play Console, choose to **use your own app
-   signing key** instead of letting Google generate one. Play Console
-   walks you through exporting it with Google's PEPK tool. Google then
-   signs Play downloads with the same key.
-4. Optionally, register a separate upload key later. It only proves the
-   upload came from you; it doesn't change what users get.
-
-Result: website installs and Play installs are the same app. Either one
-updates the other, and nobody loses their stickers. Keep the same
-`versionCode` rules: every release raises the number after `+` in
-`pubspec.yaml`, on both channels.
-
-### Alternative: let Google make the key
-
-This is simpler in Play Console, but then the website APK and the Play app
-can't update each other. When Peel is on Play, swap the download button
-for a Play link. Tell existing APK users to uninstall and reinstall from
-Play, and warn them that this deletes their stickers.
-
-## Deploy
-
-The site deploys from GitHub: Vercel builds every push to `main`, with
-**Root Directory** `website`. Its build step runs `node tool/build.mjs`.
-
-The APK lives on **GitHub Releases**, not on Vercel:
-
-- `vercel.json` redirects `/download/peel.apk` to
-  `https://github.com/shamsu07/peel/releases/latest/download/peel.apk`.
-- At each deploy, `build.mjs` asks GitHub for the latest release and writes
-  its version and the size of its `peel.apk` into the page. If GitHub can't
-  be reached, the build keeps the last values.
-
-### Releasing a new APK
-
-1. Raise `version:` in `app/pubspec.yaml` (and `appVersion` in
-   `app/lib/core/build_info.dart`), commit and push.
-2. Tag it: `git tag v1.0.1 && git push origin v1.0.1`.
-3. The **Release** workflow builds a signed APK and bundle and attaches
-   them to a GitHub release, with the APK always named `peel.apk`.
-4. If the `VERCEL_DEPLOY_HOOK` secret is set, the workflow redeploys the
-   site so the new version and size show at once. Otherwise they appear on
-   the next push to `main`.
-
-The workflow needs the Android upload key as repository secrets
-(`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
-`ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`); see the comment at the top
-of `.github/workflows/release.yml`. Until the first release exists, the
-download button leads to GitHub's 404 page.
-
-### Trying an APK before releasing it
-
-`tool/build_apk.sh` builds one into `public/download/peel.apk` (git ignores
-it). Install it from there with `adb install`; the live site always
-serves the GitHub release.
-
-## Search and sharing
-
-- One `<h1>` ("Snap. Peel. Send." plus the line under it), then `<h2>`
-  sections and `<h3>` cards. Landmarks: `header`, `main`, `nav`, `footer`.
-- Title and description are built around "free sticker maker",
-  "WhatsApp stickers", "photo to sticker" and "video to sticker".
-- Open Graph and Twitter cards use `og.png` (1200 × 630).
-- JSON-LD is generated by `build.mjs` from the page itself:
-  - `SoftwareApplication` with version, size, `downloadUrl`, price 0,
-    the MIT licence and the GitHub repo in `sameAs`;
-  - `SoftwareSourceCode` with `codeRepository`;
-  - `FAQPage` from the visible FAQ, so the two can't drift apart.
-
-  It lists Android only, until the iPhone app is actually in the App Store.
-- After deploying, check it with Google's Rich Results Test and submit
-  `sitemap.xml` in Search Console.
-
-## The download flow
-
-Built on a few well-known rules (Hick's and Fitts's laws, the Doherty
-threshold, progressive disclosure, recognition over recall):
-
-- **One big button** on Android. It's in the first screen at 390 px and
-  shows the size, version and "Free" next to it.
-- **The steps** use small pictures of what Android shows: the file with
-  "Open", the "Allow from this source" switch and the Install button.
-  People recognise the screen instead of reading about it.
-- **After the tap**, within one frame, the button turns into
-  "Downloading peel.apk". Under it is the one tip needed at that moment
-  (tap "Download anyway" if the browser asks), and step 1 is marked
-  "Now". The page can't see the download, so it shows no fake progress
-  bar. "Download again" stays one tap away.
-- **A bottom bar** in thumb reach appears only once the main button has
-  scrolled away. It hides at the end button and after the download has
-  started.
-
-## Changing the page
-
-- **Text and layout:** edit `public/index.html`. The CSS at the top is shared
-  with the privacy page, which `build.mjs` copies from between the
-  `<!-- shared-head -->` markers. Run `node tool/build.mjs` afterwards.
-- **Stickers, logo or fonts changed in the app:**
-
-  ```bash
-  cd website/tool && npm install && node media.mjs && node build.mjs
-  ```
-
-  New files get new hashed names, and the HTML is updated to match.
-- **Preview locally:**
-
-  ```bash
-  python3 -m http.server 4173 -d website/public
-  ```
-
-  Open `/privacy.html` there. Clean URLs (`/privacy`) only work on Vercel.
-
-## Notes
-
-- Fonts are the app's own (Inter Tight, Instrument Serif, Titan One,
-  Luckiest Guy, Baloo 2), subset to Latin and self-hosted as WOFF2. Their
-  OFL and Apache licences are in `app/assets/google_fonts/`.
-- Motion only runs when the system allows it (`prefers-reduced-motion`):
-  - stickers pop in on load;
-  - the sticker pile settles as it scrolls into view (scroll-driven
-    animation, where supported);
-  - a view transition plays between the page and `/privacy`.
-
-  Without motion, everything simply sits in place.
-- Corners use `corner-shape: squircle` where the browser supports it, and
-  normal rounded corners elsewhere.
-- No analytics, cookies or third-party requests. The QR code is drawn in
-  the browser from the page's own address.
-- Peel isn't made by or affiliated with WhatsApp or Meta. The page says so
-  and doesn't use WhatsApp's logo.
+- Try a narrow phone and a wide desktop in light and dark mode. Check the
+  previews, keyboard focus, FAQ and reduced motion.
+- Check Android download and install guidance, the in-app browser fallback
+  and the desktop QR code. Confirm iPhone and iPad visitors see no APK.
+- Open each guide, the privacy policy and a missing URL on Vercel. Check
+  that fonts, images and links load.
+- Compare the home page and `/version.json` with the latest published
+  release. Follow `/download/peel.apk` and confirm it resolves to that APK.

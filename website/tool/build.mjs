@@ -1,16 +1,15 @@
 // Updates the site in public/ in place. No dependencies, just Node 18+.
 //
-//   node website/tool/build.mjs [--site https://your.domain] [--contact you@your.domain]
+//   node website/tool/build.mjs [--offline] [--site https://your.domain] [--contact you@your.domain]
 //
-// - Writes the APK's version and size into the page: from the latest
-//   GitHub release (where the download button points), or from a local
-//   public/download/peel.apk and app/pubspec.yaml when there's no release.
-//   Vercel runs this on every deploy, so the page matches the release.
+// - Uses the latest GitHub release for the APK version and size. With
+//   --offline or if GitHub is unavailable, reuse the published details.
+//   Only sites without a GitHub repo use a locally built APK.
 // - Builds public/privacy.html from docs/store/privacy-policy.md.
 // - Points canonical, share and structured-data links at the site URL in
 //   website/site.config.json, and writes robots.txt and sitemap.xml for it.
 // - Fills the policy's contact line from supportEmail in the same file.
-//   While it's empty, the placeholder from the Markdown stays, highlighted.
+//   With no address, link to public issues for general questions only.
 // - Writes the JSON-LD (app, source code and FAQ) from the page itself.
 // - Builds a page for each guide in website/guides/*.md, lists them on the
 //   home page, and adds them to the sitemap and llms.txt.
@@ -33,7 +32,7 @@ const repo = join(site, '..');
 const configPath = join(site, 'site.config.json');
 
 const { values: args } = parseArgs({
-  options: { site: { type: 'string' }, contact: { type: 'string' } },
+  options: { site: { type: 'string' }, contact: { type: 'string' }, offline: { type: 'boolean' } },
 });
 
 // Vercel Hobby allows 100 MB of uploaded files per CLI deploy, site included.
@@ -51,30 +50,33 @@ async function main() {
   if (siteArg || contactArg) await writeFile(configPath, JSON.stringify(config, null, 2) + '\n');
 
   // ---------------------------------------------------------- APK details
-  const pubspec = await readFile(join(repo, 'app', 'pubspec.yaml'), 'utf8');
-  let version = pubspec.match(/^version:\s*([0-9.]+)/m)?.[1];
-  if (!version) throw new Error('No version: line in app/pubspec.yaml');
-  index = index.replace(/(<span data-apk-version>)[^<]*(<\/span>)/g, `$1${version}$2`);
-
-  const release = await latestRelease(config.githubRepo);
-  const apk = join(pub, 'download', 'peel.apk');
-  const size = release?.size ?? (await stat(apk).then((s) => s.size, () => null));
-  if (release) {
-    version = release.version;
-    index = index.replace(/(<span data-apk-version>)[^<]*(<\/span>)/g, `$1${version}$2`);
+  const release = args.offline ? null : await latestRelease(config.githubRepo);
+  let { version, size, date: releaseDate } = release ?? {};
+  if (!config.githubRepo) {
+    const pubspec = await readFile(join(repo, 'app', 'pubspec.yaml'), 'utf8');
+    version = pubspec.match(/^version:\s*([0-9.]+)/m)?.[1];
+    size = await stat(join(pub, 'download', 'peel.apk')).then((s) => s.size, () => null);
+  } else if (!release) {
+    // The app checks this feed for updates. Local builds can be ahead of
+    // the APK served by the GitHub redirect, even when a local APK exists.
+    version = JSON.parse(await readFile(join(pub, 'version.json'), 'utf8')).version;
+    const sitemap = await readFile(join(pub, 'sitemap.xml'), 'utf8').catch(() => '');
+    releaseDate = sitemap.match(/<loc>https?:\/\/[^/]+\/<\/loc>\s*<lastmod>([\d-]+)<\/lastmod>/)?.[1];
+    if (!args.offline) console.warn('! No GitHub APK available. Keeping the published release details.');
   }
-  if (size == null) {
-    console.warn('! No GitHub release with peel.apk yet, and no local APK. Keeping the old size.');
-  } else {
+  if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error('Missing or invalid APK version');
+  index = index.replace(/(<span data-apk-version>)[^<]*(<\/span>)/g, `$1${version}$2`);
+  if (size != null) {
     const mb = `${(size / 1e6).toFixed(1)} MB`;
     index = index.replace(/(<span data-apk-size>)[^<]*(<\/span>)/g, `$1${mb}$2`);
-    console.log(`APK ${version}, ${mb}`);
-    if (size > APK_WARN_BYTES) {
+    if (!config.githubRepo && size > APK_WARN_BYTES) {
       console.warn('! The APK is close to Vercel Hobby\'s 100 MB upload limit. Host it on GitHub Releases instead (see README).');
     }
   }
 
   const sizeLabel = index.match(/<span data-apk-size>([^<]*)<\/span>/)?.[1];
+  if (!sizeLabel) throw new Error('Missing APK size in index.html');
+  console.log(`APK ${version}, ${sizeLabel}`);
 
   // ---------------------------------------------------------- guides list
   const guides = await loadGuides();
@@ -94,19 +96,19 @@ async function main() {
   }
 
   // ---------------------------------------------------------- structured data
-  const sizeText = index.match(/<span data-apk-size>([^<]*)<\/span>/)?.[1];
   index = index.replace(
     /(<script type="application\/ld\+json" id="structured-data">)[\s\S]*?(<\/script>)/,
-    (_, open, close) => `${open}\n${JSON.stringify(structuredData(index, wanted, version, sizeText), null, 1)}\n${close}`,
+    (_, open, close) => `${open}\n${JSON.stringify(structuredData(index, wanted, version, sizeLabel), null, 1)}\n${close}`,
   );
 
   await writeFile(indexPath, index);
 
   // ---------------------------------------------------------- guide pages
   for (const g of guides) {
-    await writeFile(join(pub, `${g.slug}.html`), guidePage(index, g, guides, wanted, version, sizeLabel));
+    await writeFile(join(pub, `${g.slug}.html`), guidePage(index, g, guides, wanted));
   }
-  await writeFile(join(pub, '404.html'), notFoundPage(index, guides));
+  const assets = JSON.parse(await readFile(join(here, 'assets.json'), 'utf8'));
+  await writeFile(join(pub, '404.html'), notFoundPage(index, guides, assets));
 
   // ---------------------------------------------------------- crawling
   // lastmod only changes when a page's content does, so search engines
@@ -115,7 +117,7 @@ async function main() {
   const today = new Date().toISOString().slice(0, 10);
   const pages = [
     // The home page lists the guides, so it changes with them too.
-    { path: '/', lastmod: [release?.date ?? today, ...guides.map((g) => g.updated)].sort().at(-1) },
+    { path: '/', lastmod: [releaseDate ?? today, ...guides.map((g) => g.updated)].sort().at(-1) },
     ...guides.map((g) => ({ path: `/${g.slug}`, lastmod: g.updated })),
     { path: '/privacy', lastmod: policyDate(md) ?? today },
   ];
@@ -139,7 +141,9 @@ ${pages.map((p) => `  <url><loc>${wanted}${p.path}</loc><lastmod>${p.lastmod}</l
 
   // ---------------------------------------------------------- privacy page
   const contact = config.supportEmail || undefined;
-  await writeFile(join(pub, 'privacy.html'), privacyPage(index, markdown(md, contact), wanted));
+  const policy = contact ? md : md.replace('Questions: [your support email]',
+    'For general questions, use [Peel’s GitHub issues](https://github.com/shamsu07/peel/issues). Issues are public. Please keep personal information, photos, videos and recordings out of them.');
+  await writeFile(join(pub, 'privacy.html'), privacyPage(index, markdown(policy, contact), wanted));
 
   // ---------------------------------------------------------- manifest
   await writeFile(
@@ -267,49 +271,26 @@ function structuredData(index, origin, version, size) {
   };
 }
 
-const text = (html) => decode(html.replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
+const text = (html) => decode(html.replace(/<\/p>/g, ' ').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim());
 const decode = (s) =>
   s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>');
 
-/** The privacy page: the home page's head and styles, the policy as the body. */
 function privacyPage(index, body, origin) {
-  const shared = index.match(/<!-- shared-head -->[\s\S]*?<!-- \/shared-head -->/)?.[0];
-  if (!shared) throw new Error('No shared-head block in index.html');
-  const wordmark = index.match(/<img src="(\/assets\/img\/wordmark\.[0-9a-f]{8}\.svg)"/)?.[1];
-  return `<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Privacy policy · Peel</title>
-<meta name="description" content="How Peel handles your photos, videos and sounds: everything stays on your phone.">
-<link rel="canonical" href="${origin}/privacy">
-${shared}
-<meta property="og:type" content="article">
+  return page(index, {
+    title: 'Privacy policy · Peel',
+    description: 'How Peel handles your photos, videos and sounds on your phone.',
+    canonical: `${origin}/privacy`,
+    head: `<meta property="og:type" content="article">
 <meta property="og:site_name" content="Peel">
 <meta property="og:title" content="Peel privacy policy">
 <meta property="og:url" content="${origin}/privacy">
 <meta property="og:image" content="${origin}/og.png">
 <meta name="twitter:card" content="summary_large_image">
-</head>
-<body>
-<a class="skip" href="#main">Skip to content</a>
-<header class="wrap top">
-  <a class="brand" href="/"><img src="${wordmark}" width="112" height="62" alt="Peel, home"></a>
-</header>
-<main id="main" class="wrap">
-  <article class="doc">
+`,
+    body: `  <article class="doc">
 ${body}
-  </article>
-  <a class="back" href="/"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back to Peel</a>
-</main>
-<footer class="wrap foot">
-  <p>Peel isn’t made by or affiliated with WhatsApp or&nbsp;Meta.</p>
-  <p>© 2026 Peel</p>
-</footer>
-</body>
-</html>
-`;
+  </article>`,
+  });
 }
 
 /**
@@ -403,7 +384,6 @@ async function loadGuides() {
   return guides.sort((a, b) => a.order - b.order);
 }
 
-const PASTELS = ['mint', 'gum', 'butter', 'sky', 'lilac'];
 const ARROW = '<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
 
 function guideList(guides) {
@@ -411,17 +391,19 @@ function guideList(guides) {
 ${guides
   .map(
     (g) =>
-      `  <li><a class="guide-link ${PASTELS[(g.order - 1) % PASTELS.length]}" href="/${g.slug}"><span>${escapeHtml(g.link)}</span>${ARROW}</a></li>`,
+      `  <li><a class="guide-link" href="/${g.slug}"><span>${escapeHtml(g.link)}</span>${ARROW}</a></li>`,
   )
   .join('\n')}
 </ul>`;
 }
 
-/** The head, header and footer every page but the home page shares. */
+/** Reuse the homepage navigation, shared head and footer for every article. */
 function page(index, { title, description, canonical, head = '', body }) {
   const shared = index.match(/<!-- shared-head -->[\s\S]*?<!-- \/shared-head -->/)?.[0];
   if (!shared) throw new Error('No shared-head block in index.html');
-  const wordmark = index.match(/<img src="(\/assets\/img\/wordmark\.[0-9a-f]{8}\.svg)"/)?.[1];
+  const header = index.match(/<header[\s\S]*?<\/header>/)?.[0];
+  const footer = index.match(/<footer[\s\S]*?<\/footer>/)?.[0];
+  if (!header || !footer) throw new Error('No shared navigation in index.html');
   return `<!doctype html>
 <html lang="en">
 <head>
@@ -432,32 +414,21 @@ function page(index, { title, description, canonical, head = '', body }) {
 ${canonical ? `<link rel="canonical" href="${canonical}">` : '<meta name="robots" content="noindex">'}
 ${shared}
 ${head}</head>
-<body>
+<body class="article-page">
 <a class="skip" href="#main">Skip to content</a>
-<header class="wrap top">
-  <a class="brand" href="/"><img src="${wordmark}" width="112" height="62" alt="Peel, home"></a>
-  <span class="tag">Free</span>
-</header>
+${header}
 <main id="main" class="wrap">
 ${body}
 </main>
-<footer class="wrap foot">
-  <nav aria-label="Footer"><a href="/">Home</a><a href="/#get">Download</a><a href="/privacy">Privacy</a><a href="https://github.com/shamsu07/peel">GitHub</a></nav>
-  <p>Peel isn’t made by or affiliated with WhatsApp or&nbsp;Meta.</p>
-  <p>© 2026 Peel</p>
-</footer>
+${footer}
 </body>
 </html>
 `;
 }
 
 /** A guide: the article, a download card that fits the visitor's phone, and the other guides. */
-function guidePage(index, guide, guides, origin, version, size) {
+function guidePage(index, guide, guides, origin) {
   const url = `${origin}/${guide.slug}`;
-  const art = index
-    .match(/<picture class="a1">[\s\S]*?<\/picture>/)?.[0]
-    ?.replace(' class="a1"', '')
-    .replace(' decoding="async"', ' loading="lazy" decoding="async"');
   const ld = {
     '@context': 'https://schema.org',
     '@graph': [
@@ -505,23 +476,14 @@ ${JSON.stringify(ld, null, 1)}
   const others = guides.filter((g) => g !== guide);
   const updated = new Date(`${guide.updated}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
   const body = `  <article class="doc">
+    <a class="back" href="/#guides"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m6-6-6 6 6 6"/></svg>All guides</a>
 ${markdown(guide.body)}
     <p class="updated">Updated <time datetime="${guide.updated}">${updated}</time></p>
   </article>
   <aside class="cta" aria-labelledby="cta-title">
-    ${art ? `<div class="cta-art" aria-hidden="true">${art}</div>` : ''}
-    <div>
-      <h2 id="cta-title" class="cta-title">Make your first sticker.</h2>
-      <p class="meta">Free. No account, no ads, nothing uploaded.</p>
-      <div class="get">
-        <div data-for="android">
-          <a class="btn btn-primary" href="/download/peel.apk" download="peel.apk"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>Download for Android</a>
-          <p class="meta">Free · v${version} · ${size} · Android 7+ · <a href="/#get">How to install</a></p>
-        </div>
-        <div data-for="ios"><p class="btn btn-soon">App Store<span class="tag">Soon</span></p></div>
-        <div data-for="desktop"><a class="btn btn-primary" href="/#get">Get Peel on your phone${ARROW}</a></div>
-      </div>
-    </div>
+    <h2 id="cta-title">Make your first sticker.</h2>
+    <a class="btn primary" href="/#get" data-for="apk">Get Peel for Android${ARROW}</a>
+    <a class="btn primary" href="/#inside" data-for="ios">Explore Peel${ARROW}</a>
   </aside>
   <section class="more" aria-labelledby="more-title">
     <h2 id="more-title" class="more-title">More guides</h2>
@@ -530,18 +492,20 @@ ${guideList(others)}
   return page(index, { title: `${guide.seo_title} · Peel`, description: guide.description, canonical: url, head, body });
 }
 
-function notFoundPage(index, guides) {
+function notFoundPage(index, guides, assets) {
   return page(index, {
     title: 'Page not found · Peel',
     description: 'This page peeled off.',
-    body: `  <article class="doc">
+    body: `  <article class="doc missing">
+    <img src="/assets/${assets['img/cloud-400.webp']}" width="190" height="190" alt="">
     <h1>This page peeled off.</h1>
-    <p>It may have moved. Try the home page, or one of these:</p>
+    <p>We couldn’t find the page you were looking for.</p>
+    <a class="btn primary" href="/">Back to Peel${ARROW}</a>
   </article>
   <section class="more">
+    <h2>Sticker guides</h2>
 ${guideList(guides)}
-  </section>
-  <a class="back" href="/"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>Back to Peel</a>`,
+  </section>`,
   });
 }
 

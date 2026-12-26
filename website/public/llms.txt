@@ -1,6 +1,6 @@
 # Peel
 
-> Make WhatsApp stickers from any photo or video, free. Peel cuts out the background on your phone, adds text and sound, and builds packs. No account, no ads.
+> Make free WhatsApp stickers from photos and videos. Cut out a background, add a caption or sound and organise packs. All on your phone, with no ads or sign-up.
 
 Peel is a free, open-source sticker maker for WhatsApp on Android (iPhone coming soon). Turn photos and videos into stickers, add text or sound and send packs to WhatsApp. Reopen a sticker to edit it or save a copy. Rename packs, move stickers and undo deletions. Peel processes your media on your phone. No account, ads or uploads.
 
@@ -10,7 +10,7 @@ Peel is a free, open-source sticker maker for WhatsApp on Android (iPhone coming
 
 ## Guides
 
-- [How to make your own WhatsApp stickers](https://www.peelsticker.fun/how-to-make-whatsapp-stickers): Turn any photo into a WhatsApp sticker in under a minute. Cut out the background, add text and send it, free and with no account.
-- [How to make animated WhatsApp stickers from a video](https://www.peelsticker.fun/animated-whatsapp-stickers): Turn any video clip into a moving WhatsApp sticker. Trim it, add text and add it to WhatsApp, free and on your phone.
-- [How to make WhatsApp stickers with sound](https://www.peelsticker.fun/whatsapp-stickers-with-sound): Make WhatsApp sound stickers from your voice, a song or a video’s sound, and add them to your packs in one tap. How it works and what you need.
-- [WhatsApp sticker size and format rules](https://www.peelsticker.fun/whatsapp-sticker-size): The exact WhatsApp sticker requirements: 512 × 512 px WebP, 100 KB for still stickers, 500 KB and 10 seconds for animated ones, and 3 to 30 per pack.
+- [How to make your own WhatsApp stickers](https://www.peelsticker.fun/how-to-make-whatsapp-stickers): Make a WhatsApp sticker from a photo, add it to a pack and update the pack after an edit. Peel works on your phone, for free.
+- [How to make animated WhatsApp stickers from a video](https://www.peelsticker.fun/animated-whatsapp-stickers): Trim a video into a loop, keep the original sound or record your own, then send the moving sticker to WhatsApp.
+- [How to make WhatsApp stickers with sound](https://www.peelsticker.fun/whatsapp-stickers-with-sound): Record your voice, pick an audio file or keep the sound from a video. Learn how to trim the audio and send a sound sticker in WhatsApp.
+- [WhatsApp sticker size and format rules](https://www.peelsticker.fun/whatsapp-sticker-size): WhatsApp uses 512 × 512 WebP stickers. Check the file size, animation length, tray icon and pack requirements before you send.

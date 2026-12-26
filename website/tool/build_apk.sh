@@ -2,11 +2,10 @@
 # Builds the Android APK locally, for trying it before a release. The live
 # site serves the APK from GitHub Releases (see website/README.md).
 #
-#   website/tool/build_apk.sh [--site https://your.domain] [--contact you@your.domain]
+#   website/tool/build_apk.sh [--offline] [--site https://your.domain] [--contact you@your.domain]
 #
-# Output: website/public/download/peel.apk (git ignores it), plus the
-# version and size written into the page by tool/build.mjs. Any arguments
-# are passed on to build.mjs.
+# Output: website/public/download/peel.apk (git ignores it).
+# Arguments go to build.mjs. The website still advertises the published APK.
 set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"

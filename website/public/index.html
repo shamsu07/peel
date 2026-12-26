@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Peel: Free WhatsApp Sticker Maker for Photos, Videos &amp; Sound</title>
-<meta name="description" content="Make WhatsApp stickers from any photo or video, free. Peel cuts out the background on your phone, adds text and sound, and builds packs. No account, no ads.">
+<meta name="description" content="Make free WhatsApp stickers from photos and videos. Cut out a background, add a caption or sound and organise packs. All on your phone, with no ads or sign-up.">
 <meta name="robots" content="index, follow, max-image-preview:large">
 <meta name="application-name" content="Peel">
 <link rel="canonical" href="https://www.peelsticker.fun/">
@@ -36,307 +36,7 @@
     }
   })();
 </script>
-<style>
-@font-face{font-family:"Inter Tight";font-style:normal;font-weight:400;font-display:swap;src:url(/assets/fonts/inter-tight-400.420603f2.woff2) format("woff2")}
-@font-face{font-family:"Inter Tight";font-style:normal;font-weight:700;font-display:swap;src:url(/assets/fonts/inter-tight-700.b2c2945d.woff2) format("woff2")}
-@font-face{font-family:"Inter Tight";font-style:normal;font-weight:800;font-display:swap;src:url(/assets/fonts/inter-tight-800.64333127.woff2) format("woff2")}
-@font-face{font-family:"Instrument Serif";font-style:italic;font-weight:400;font-display:swap;src:url(/assets/fonts/instrument-serif-italic.3f2671ee.woff2) format("woff2")}
-@font-face{font-family:"Titan One";font-style:normal;font-weight:400;font-display:swap;src:url(/assets/fonts/titan-one.1d76d0bb.woff2) format("woff2")}
-@font-face{font-family:"Luckiest Guy";font-style:normal;font-weight:400;font-display:swap;src:url(/assets/fonts/luckiest-guy.767c2131.woff2) format("woff2")}
-@font-face{font-family:"Baloo 2";font-style:normal;font-weight:800;font-display:swap;src:url(/assets/fonts/baloo-2-800.e09fe249.woff2) format("woff2")}
-/* Arial, stretched to Inter Tight's metrics, so text barely moves when the font arrives. */
-@font-face{font-family:"Inter Tight Fallback";src:local("Arial"),local("Helvetica"),local("Roboto");size-adjust:98%;ascent-override:98%;descent-override:24%;line-gap-override:0%}
-
-/* Tokens from app/lib/core/design/tokens.dart. tagRed is a shade darker here so 12 px white text passes 4.5:1. */
-:root{
-  color-scheme:light dark;
-  --paper:#F1EEE9;--surface:#FFFFFF;--ink:#111113;--muted:#5F5F68;--muted-strong:#4A4A52;
-  --track:#E6E2DC;--hairline:#D8D3CC;--on-pastel:#111113;--edge:#FFFFFF;
-  --electric:#3D5AFE;--tag-red:#D92B2E;
-  --mint:#CFF5B4;--mint-ink:#1C5B2C;--gum:#FFD0EE;--gum-ink:#A3166F;
-  --butter:#FFE88F;--butter-ink:#6B3A00;--sky:#CFE6FB;--sky-ink:#1E3F7A;
-  --lilac:#DCCBFF;--lilac-ink:#4B2A9B;
-  --sun:#FFD60A;--hot-pink:#FF3DA5;--tangerine:#FF7A00;--lime:#9BE000;
-  --shadow:0 10px 22px rgb(58 42 26 / .10);
-  --gutter:20px;
-  --font:"Inter Tight","Inter Tight Fallback",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
-}
-@media (prefers-color-scheme:dark){
-  :root{
-    --paper:#17171C;--surface:#24242B;--ink:#F4F2EE;--muted:#A6A6B0;--muted-strong:#C4C4CC;
-    --track:#30303A;--hairline:#3B3B45;--shadow:0 10px 22px rgb(0 0 0 / .4);
-  }
-}
-
-*,*::before,*::after{box-sizing:border-box}
-html{-webkit-text-size-adjust:100%;text-size-adjust:100%}
-body{margin:0;min-height:100dvh;background:var(--paper);color:var(--ink);font:400 1.0625rem/1.4 var(--font);-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow-x:clip}
-img,svg,picture{display:block;max-width:100%}
-img{height:auto}
-h1,h2,h3,p,ol,ul{margin:0}
-ol,ul{padding:0;list-style:none}
-a{color:inherit}
-:focus-visible{outline:3px solid var(--electric);outline-offset:3px;border-radius:10px}
-.wrap{width:min(100% - 2 * var(--gutter),1120px);margin-inline:auto}
-.skip{position:absolute;left:var(--gutter);top:-100px;z-index:10;padding:10px 16px;border-radius:999px;background:var(--ink);color:var(--surface);font-weight:700;text-decoration:none}
-.skip:focus{top:12px}
-.i{width:1.3em;height:1.3em;flex:none;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
-
-/* Type scale from typography.dart. */
-.display{font-weight:800;font-size:clamp(3.6rem,2.4rem + 5vw,7rem);line-height:.88;letter-spacing:-.055em}
-.title{font-weight:800;font-size:clamp(2.1rem,1.6rem + 2vw,3rem);line-height:1;letter-spacing:-.05em;text-wrap:balance}
-.lede{color:var(--muted);max-width:21em;text-wrap:pretty}
-.meta{font-size:.84rem;line-height:1.35;color:var(--muted)}
-
-/* Header */
-.top{display:flex;align-items:center;justify-content:space-between;padding-block:max(10px,env(safe-area-inset-top)) 4px}
-.brand{display:block;margin-left:-6px;border-radius:14px}
-.brand img{width:112px;view-transition-name:wordmark}
-.tag{display:inline-block;padding:4px 9px;background:var(--tag-red);color:#fff;font-size:.75rem;font-weight:800;letter-spacing:.1em;text-transform:uppercase;line-height:1.2;--r:8px;border-radius:var(--r);border:3px solid var(--edge);box-shadow:var(--shadow);rotate:7deg}
-
-/* Hero */
-.hero{display:grid;grid-template-areas:"copy" "get";position:relative;padding-block:14px 40px}
-.hero-copy{grid-area:copy;position:relative;z-index:1}
-.hero-copy h1>span{display:block}
-.hero-copy .lede{margin-top:18px;font-size:1.0625rem;font-weight:400;line-height:1.4;letter-spacing:0}
-.hero-art{grid-area:copy;justify-self:end;align-self:start;position:relative;width:min(56%,260px);aspect-ratio:1.1;margin:-12px -10px 0 0;pointer-events:none}
-.hero-art picture{position:absolute;width:var(--w);top:var(--t);left:var(--l,auto);right:var(--rt,auto);rotate:var(--rot)}
-.hero-art img{width:100%}
-.hero-art .a1{--w:66%;--t:-4%;--rt:-4%;--rot:-8deg}
-.hero-art .a2{--w:50%;--t:50%;--l:0%;--rot:-6deg}
-.hero-art .a3{--w:44%;--t:54%;--rt:-2%;--rot:8deg}
-.hero-art .a4,.hero-art .a5{display:none}
-
-/* Download */
-.get{grid-area:get;margin-top:26px}
-.get>[data-for]{display:none}
-html:not([data-platform]) .get>[data-for=android],
-[data-platform=android] [data-for=android],
-[data-platform=ios] [data-for=ios],
-[data-platform=desktop] [data-for=desktop]{display:block}
-.btn{display:flex;align-items:center;justify-content:center;gap:10px;min-height:58px;padding:0 26px;border-radius:999px;font:700 1.0625rem/1.1 var(--font);text-decoration:none;text-align:center}
-.btn-primary{background:var(--ink);color:var(--surface);transition:transform .15s ease,background-color .15s ease}
-.btn-primary:hover{background:color-mix(in oklab,var(--ink) 86%,var(--paper))}
-.btn-primary:active{transform:scale(.98)}
-.btn-primary .i{width:22px;height:22px;stroke-width:2.6}
-.btn-soon{position:relative;background:var(--track);color:var(--muted-strong)}
-.btn-soon .tag{position:absolute;top:-12px;right:22px;background:var(--butter);color:var(--butter-ink)}
-.get .meta{margin-top:10px;text-align:center}
-.sr-only{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
-
-/* After the tap: the button steps back, a short note says what's happening,
-   and the steps light up in order. The page can't see the download, so it
-   says what to expect instead of faking progress. */
-.dl{display:grid;scroll-margin-top:16px}
-.dl>*{grid-area:1/1}
-.dl .meta{grid-row:2}
-.started{grid-row:1;display:flex;align-items:center;gap:12px;min-height:58px;padding:8px 18px 8px 10px;border-radius:999px;background:var(--mint);color:var(--mint-ink);visibility:hidden;opacity:0;scale:.96}
-.started .tick{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:50%;background:#fff}
-.started .tick .i{width:22px;height:22px;stroke-width:3}
-.started p{display:flex;flex-direction:column;font-size:.82rem;line-height:1.3}
-.started strong{font-size:1rem;font-weight:800;letter-spacing:-.01em}
-.is-started .started{visibility:visible;opacity:1;scale:1}
-.is-started .dl>.btn{visibility:hidden;opacity:0;scale:.96}
-.again-link{display:none;grid-row:3;justify-self:center;margin-top:2px;padding:8px 12px;font-size:.84rem;font-weight:700;color:var(--ink);text-underline-offset:3px}
-.is-started .again-link{display:block}
-.is-started .dl .meta{display:none}
-.inapp-note{display:none}
-[data-inapp] .inapp-note{display:block}
-[data-inapp] .dl{display:none}
-.inapp-note .meta a{font-weight:700;color:var(--ink);text-underline-offset:3px}
-.step.is-now{box-shadow:0 0 0 3px var(--ink),var(--shadow)}
-.step.is-now::after{content:"Now";position:absolute;top:-12px;right:-6px;padding:2px 8px;border-radius:999px;background:var(--ink);color:var(--surface);font-size:.68rem;font-weight:800;letter-spacing:.04em;rotate:6deg}
-
-/* Thumb-reach download bar, once the main button has scrolled away. */
-.dock{position:fixed;inset:auto 0 0;z-index:5;display:none;padding:12px var(--gutter) max(12px,env(safe-area-inset-bottom));background:linear-gradient(to top,var(--paper) 55%,transparent);translate:0 110%;transition:translate .3s cubic-bezier(.2,.9,.3,1),visibility 0s .3s;visibility:hidden}
-[data-platform=android]:not([data-inapp]) .dock{display:block}
-.dock.is-on{translate:0 0;visibility:visible;transition:translate .3s cubic-bezier(.2,.9,.3,1)}
-.dock .btn{max-width:470px;margin-inline:auto;box-shadow:0 10px 24px rgb(17 17 19 / .22)}
-
-/* Install steps: three small die-cut tiles with a hint of the real screen. */
-.steps{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:20px;counter-reset:step}
-.step{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;padding:14px 6px 10px;background:var(--fill);color:var(--pair-ink);--r:22px;border-radius:var(--r);border:4px solid var(--edge);box-shadow:var(--shadow);rotate:var(--tilt);counter-increment:step;text-align:center}
-.step::before{content:counter(step);position:absolute;top:-11px;left:-9px;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--on-pastel);color:#fff;border:3px solid var(--edge);font-size:.8rem;font-weight:800;rotate:-6deg}
-.step-label{font-size:.82rem;font-weight:700;line-height:1.2;color:var(--pair-ink);text-wrap:balance}
-.mock{display:grid;place-items:center;height:40px;width:100%}
-.mock-file{display:flex;align-items:center;gap:7px;max-width:100%;padding:6px 8px 6px 9px;background:#2B2B31;color:#fff;--r:8px;border-radius:var(--r);font-size:.66rem;font-weight:600;white-space:nowrap}
-.mock-file b{color:#A8C7FA;font-weight:800}
-.mock-toggle{position:relative;width:46px;height:26px;border-radius:999px;background:var(--butter-ink)}
-.mock-toggle::after{content:"";position:absolute;top:3px;right:3px;width:20px;height:20px;border-radius:50%;background:#fff}
-.mock-install{padding:6px 14px;border-radius:999px;background:var(--on-pastel);color:#fff;font-size:.72rem;font-weight:700}
-.fine{margin-top:18px;font-size:.8rem;line-height:1.35;color:var(--muted);text-align:center;text-wrap:balance}
-
-/* Desktop: scan to open on a phone. */
-.qr-card{display:flex;align-items:center;gap:22px;padding:18px;background:var(--surface);--r:28px;border-radius:var(--r);max-width:470px}
-.qr{flex:none;width:148px;aspect-ratio:1;padding:8px;background:#fff;color:#111113;--r:18px;border-radius:var(--r);border:4px solid #fff;box-shadow:var(--shadow);rotate:-1.5deg}
-.qr svg{width:100%;height:100%}
-.qr-title{font-size:1.4rem;font-weight:800;letter-spacing:-.04em;line-height:1.05}
-.qr-card .meta{margin-top:6px;text-align:start}
-.qr-card a{display:inline-block;margin-top:12px;font-size:.9rem;font-weight:700;text-underline-offset:3px}
-.no-qr .qr{display:none}
-
-/* Features: pastel die-cut cards, as on the app's home screen. */
-.features{padding-block:24px 36px}
-.features .title{margin-bottom:26px}
-.cards{display:grid;grid-template-columns:repeat(2,1fr);gap:16px 14px}
-.card{display:flex;flex-direction:column;gap:4px;min-height:168px;padding:15px;background:var(--fill);color:var(--pair-ink);--r:28px;border-radius:var(--r);border:5px solid var(--edge);box-shadow:var(--shadow);rotate:var(--tilt,0deg)}
-.card h3{margin-top:auto;padding-top:14px;font-size:1.6rem;font-weight:800;line-height:1;letter-spacing:-.04em}
-.card p{font-size:.875rem;line-height:1.3}
-.disc{display:grid;place-items:center;width:50px;height:50px;border-radius:50%;background:#fff;color:var(--pair-ink)}
-.disc .i{width:26px;height:26px}
-.disc b{font-size:1.15rem;font-weight:800;letter-spacing:-.04em}
-.mint{--fill:var(--mint);--pair-ink:var(--mint-ink)}
-.gum{--fill:var(--gum);--pair-ink:var(--gum-ink)}
-.butter{--fill:var(--butter);--pair-ink:var(--butter-ink)}
-.sky{--fill:var(--sky);--pair-ink:var(--sky-ink)}
-.lilac{--fill:var(--lilac);--pair-ink:var(--lilac-ink)}
-.plain{--fill:#fff;--pair-ink:var(--on-pastel)}
-.plain .disc{background:#F1EEE9}
-.cards li:nth-child(4n+1){--tilt:-1.5deg}
-.cards li:nth-child(4n+2){--tilt:1.5deg}
-.cards li:nth-child(4n+3){--tilt:1deg}
-.cards li:nth-child(4n+4){--tilt:-1deg}
-.fonts{display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 8px;margin-top:4px;line-height:1}
-.fonts span{-webkit-text-stroke:.2em #fff;paint-order:stroke fill;font-size:1.35rem}
-.f-bubble{font-family:"Titan One",var(--font);color:var(--hot-pink)}
-.f-comic{font-family:"Luckiest Guy",var(--font);color:var(--electric);font-size:1.25rem!important}
-.f-round{font-family:"Baloo 2",var(--font);font-weight:800;color:var(--tangerine)}
-.f-classy{font-family:"Instrument Serif",serif;font-style:italic;color:var(--sky-ink)}
-
-/* A loose pile of stickers made in Peel. */
-.wall{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:0;padding-block:12px 40px}
-.wall li{rotate:var(--tilt)}
-.wall li{margin:-8px -6px}
-.wall img{width:auto;height:var(--h,94px)}
-.wall li:nth-child(odd){--tilt:-6deg}
-.wall li:nth-child(even){--tilt:5deg}
-.wall li:nth-child(3n){--tilt:-2deg;--h:106px}
-
-/* Privacy */
-.private{display:flex;gap:16px;align-items:flex-start;padding:22px;background:var(--surface);--r:28px;border-radius:var(--r)}
-.private .disc{background:var(--ink);color:var(--surface);flex:none}
-.private h2{font-size:1.6rem;font-weight:800;letter-spacing:-.04em;line-height:1.05}
-.private p{margin-top:6px;color:var(--muted);text-wrap:pretty}
-.private .links{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin-top:14px}
-.private a{font-weight:700;font-size:.95rem;text-underline-offset:3px}
-.btn-quiet{display:inline-flex;min-height:46px;padding:0 18px;gap:8px;background:var(--paper);color:var(--ink);font-size:.95rem;transition:background-color .15s ease}
-.btn-quiet:hover{background:var(--track)}
-.i.gh{fill:currentColor;stroke:none;width:20px;height:20px}
-
-/* FAQ: flat, quiet, one tap to open. */
-.faq{padding-top:48px}
-.faq .title{margin-bottom:20px}
-.faq-list{display:grid;gap:10px;max-width:46rem}
-.qa{background:var(--surface);--r:22px;border-radius:var(--r)}
-.qa summary{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:58px;padding:14px 20px;font-weight:700;letter-spacing:-.01em;cursor:pointer;list-style:none;border-radius:var(--r)}
-.qa summary::-webkit-details-marker{display:none}
-.qa summary::after{content:"";flex:none;width:10px;height:10px;margin-right:4px;border-right:2.5px solid currentColor;border-bottom:2.5px solid currentColor;rotate:45deg;translate:0 -3px;transition:rotate .2s ease,translate .2s ease}
-.qa[open] summary::after{rotate:225deg;translate:0 3px}
-.qa-a{padding:0 20px 18px;color:var(--muted);text-wrap:pretty}
-.qa-a a{color:var(--ink);font-weight:700;text-underline-offset:3px}
-
-.again{padding-top:28px}
-
-/* Footer */
-.foot{display:flex;flex-direction:column;gap:6px;padding-block:36px max(28px,env(safe-area-inset-bottom));font-size:.8rem;line-height:1.35;color:var(--muted)}
-.foot nav{display:flex;flex-wrap:wrap;gap:4px 18px;margin-bottom:6px}
-.foot .gh-link{display:inline-flex;align-items:center;gap:6px}
-.foot .i.gh{width:16px;height:16px}
-.foot a{font-weight:700;color:var(--muted-strong);text-underline-offset:3px;padding-block:4px}
-
-/* Privacy page */
-.doc{max-width:40rem;padding-block:20px 8px}
-.doc h1{font-size:clamp(2.4rem,1.8rem + 3vw,3.4rem);font-weight:800;line-height:1;letter-spacing:-.05em;text-wrap:balance}
-.doc h2{margin-top:34px;font-size:1.35rem;font-weight:800;letter-spacing:-.03em;line-height:1.15}
-.doc p,.doc ul{margin-top:12px;color:var(--muted-strong);text-wrap:pretty}
-.doc ul{padding-left:1.2em;list-style:disc}
-.doc li+li{margin-top:6px}
-.doc strong{color:var(--ink)}
-.doc em{font-style:normal;font-size:.9rem;color:var(--muted)}
-.doc a{overflow-wrap:anywhere;text-underline-offset:3px}
-.doc mark{padding:1px 6px;border-radius:6px;background:var(--butter);color:var(--butter-ink);font-weight:700}
-.back{display:inline-flex;align-items:center;gap:6px;margin-top:6px;font-weight:700;text-decoration:none;padding:8px 14px 8px 10px;border-radius:999px;background:var(--surface)}
-
-/* Guides: one tap each, in the app's pastels. */
-.guides-sec{padding-top:48px}
-.guides-sec .title{margin-bottom:20px}
-.guides{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(100%,17rem),1fr));max-width:46rem}
-.guide-link{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:64px;padding:14px 18px 14px 20px;background:var(--fill);color:var(--pair-ink);--r:22px;border-radius:var(--r);border:4px solid var(--edge);box-shadow:var(--shadow);font-weight:800;letter-spacing:-.02em;line-height:1.2;text-decoration:none;transition:transform .15s ease}
-.guide-link:hover{transform:rotate(-1deg) scale(1.01)}
-.guide-link .i{width:22px;height:22px;stroke-width:2.6}
-.doc ol{margin-top:12px;padding-left:1.5em;list-style:decimal;color:var(--muted-strong)}
-.doc ol li{padding-left:.2em}
-.doc ol li+li{margin-top:8px}
-.doc li::marker{font-weight:800;color:var(--ink)}
-.doc a{font-weight:700;color:var(--ink)}
-.doc .updated{margin-top:28px;font-size:.84rem;color:var(--muted)}
-.cta{display:flex;flex-wrap:wrap;align-items:center;gap:8px 24px;margin-block:36px 8px;padding:22px;background:var(--surface);--r:28px;border-radius:var(--r);max-width:40rem}
-.cta-art{width:96px;flex:none;rotate:-6deg}
-.cta>div:last-child{flex:1 1 16rem;min-width:0}
-.cta-title{font-size:1.6rem;font-weight:800;letter-spacing:-.04em;line-height:1.05}
-.cta .get{margin-top:16px}
-.cta .get .meta{text-align:start}
-.cta .get .meta a{font-weight:700;color:var(--ink);text-underline-offset:3px}
-.more{margin-block:28px 18px}
-.more-title{margin-bottom:14px;font-size:1.35rem;font-weight:800;letter-spacing:-.03em}
-
-/* Squircle corners where the browser can draw them (the app uses
-   RoundedSuperellipseBorder). A squircle needs a larger radius to look the same. */
-@supports (corner-shape:squircle){
-  .card,.step,.qr-card,.qr,.private,.mock-file,.tag,.qa,.qa summary,.guide-link,.cta{corner-shape:squircle;border-radius:calc(var(--r) * 1.7)}
-}
-
-/* Wider screens */
-@media (min-width:600px){
-  .cards{grid-template-columns:repeat(3,1fr);gap:22px 20px}
-  .steps{max-width:470px}
-  .get [data-for=android] .btn,.get [data-for=ios] .btn{max-width:470px}
-  .get .meta,.status,.fine{max-width:470px}
-}
-@media (min-width:960px){
-  :root{--gutter:40px}
-  .top{padding-top:24px}
-  .brand img{width:132px}
-  .hero{grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);grid-template-areas:"copy art" "get art";column-gap:40px;padding-block:40px 80px;align-items:start}
-  .hero-art{grid-area:art;justify-self:center;align-self:center;width:100%;max-width:520px;aspect-ratio:1;margin:0}
-  .hero-art .a1{--w:56%;--t:-2%;--l:0%;--rt:auto;--rot:-8deg}
-  .hero-art .a4{display:block;--w:54%;--t:18%;--rt:-4%;--rot:7deg}
-  .hero-art .a2{--w:42%;--t:52%;--l:-2%;--rot:-6deg}
-  .hero-art .a5{display:block;--w:38%;--t:44%;--l:32%;--rot:4deg}
-  .hero-art .a3{--w:38%;--t:62%;--rt:2%;--rot:9deg}
-  .hero-copy .lede{font-size:1.25rem}
-  .get{margin-top:34px}
-  .features{padding-block:40px 56px}
-  .card{min-height:200px;padding:20px}
-  .wall{width:min(100% - 2 * var(--gutter),1240px)}
-  .wall li{margin:-14px -10px}
-  .wall img{height:var(--h,160px)}
-  .wall li:nth-child(3n){--h:180px}
-  .private{align-items:center;padding:30px 34px}
-}
-
-/* Motion: only when it's welcome, and every element ends where it would sit without it. */
-@media (prefers-reduced-motion:no-preference){
-  @view-transition{navigation:auto}
-  .started,.dl>.btn{transition:opacity .22s ease,scale .22s ease,visibility 0s .22s}
-  .is-started .started{transition:opacity .22s ease .08s,scale .3s cubic-bezier(.2,1.5,.4,1) .08s,visibility 0s}
-  .is-started .tick{animation:pop .45s cubic-bezier(.2,1.6,.4,1) .1s backwards}
-  @keyframes pop{from{scale:0}}
-  .is-started .step{animation:lift .5s cubic-bezier(.2,1.4,.4,1) calc(.25s + var(--i) * .12s) backwards}
-  @keyframes lift{from{translate:0 10px;scale:.94}}
-  .hero-art picture{animation:stick .55s cubic-bezier(.2,1.5,.4,1) backwards;animation-delay:var(--d,0s)}
-  .hero-art .a1{--d:.05s}.hero-art .a4{--d:.12s}.hero-art .a2{--d:.2s}.hero-art .a5{--d:.26s}.hero-art .a3{--d:.32s}
-  @keyframes stick{from{scale:.55;translate:0 18px}}
-  @supports (animation-timeline:view()){
-    .wall li{animation:peel-in linear both;animation-timeline:view();animation-range:entry 0% cover 40%}
-    @keyframes peel-in{from{scale:.8;translate:0 30px;rotate:calc(var(--tilt) * -2)}}
-  }
-}
-
-@media (forced-colors:active){
-  .card,.step,.qr-card,.private,.btn,.qa,.guide-link,.cta{border:2px solid CanvasText}
-}
-</style>
+<link rel="stylesheet" href="/peel.css">
 <!-- /shared-head -->
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Peel">
@@ -389,7 +89,7 @@ html:not([data-platform]) .get>[data-for=android],
    "@id": "https://www.peelsticker.fun/#app",
    "name": "Peel: Sticker Maker",
    "alternateName": "Peel",
-   "description": "Make WhatsApp stickers from any photo or video, free. Peel cuts out the background on your phone, adds text and sound, and builds packs. No account, no ads.",
+   "description": "Make free WhatsApp stickers from photos and videos. Cut out a background, add a caption or sound and organise packs. All on your phone, with no ads or sign-up.",
    "url": "https://www.peelsticker.fun/",
    "image": "https://www.peelsticker.fun/og.png",
    "applicationCategory": "MultimediaApplication",
@@ -443,79 +143,39 @@ html:not([data-platform]) .get>[data-for=android],
      "name": "Is Peel free?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Yes. No ads, no subscriptions and no sign-up."
+      "text": "Yes. Every tool is free, including background removal and sound. There are no subscriptions or watermarks. You can also read the source code."
      }
     },
     {
      "@type": "Question",
-     "name": "Is it safe to install the APK?",
+     "name": "How do I install Peel?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Yes. Peel is open source, so anyone can read the code on GitHub. Android warns about every app from outside Google Play, so the warning is normal."
+      "text": "On a 64-bit ARM phone running Android 7 or later, download the APK. Open peel.apk from Downloads and follow Android’s installation prompts. For updates, install the new version over the old one to keep your stickers. The iPhone app isn’t available in the App Store yet."
      }
     },
     {
      "@type": "Question",
-     "name": "How do I make my own WhatsApp stickers?",
+     "name": "How do I send my first sticker?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Tap Choose a photo, pick a picture and add text or sound. Tap Save sticker, then Add to WhatsApp. Choose a pack or name a new one. Step-by-step guide."
+      "text": "Tap Save sticker, then Add to WhatsApp. Pick a pack or name a new one and confirm in WhatsApp or WhatsApp Business. Your pack appears in the sticker tray. WhatsApp requires at least three stickers per pack. Peel fills any empty spots with bonus stickers so you can start with just one."
      }
     },
     {
      "@type": "Question",
-     "name": "Can I edit a sticker after saving it?",
+     "name": "Can I edit a saved sticker?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Yes. Open a sticker made in Peel 1.3.0 or later and tap Edit sticker. Choose Save changes to keep its place in the pack or Save as a copy to keep both versions. For older stickers, use Change sound."
+      "text": "Open a sticker made in Peel 1.3.0 or later and tap Edit sticker. Change the framing, caption or sound. Choose Save changes to replace it or Save as a copy to keep both. For older stickers you can still change the sound."
      }
     },
     {
      "@type": "Question",
-     "name": "How do I rename or delete a pack?",
+     "name": "Why does WhatsApp still show my old pack?",
      "acceptedAnswer": {
       "@type": "Answer",
-      "text": "Open Packs and choose a pack. Below the stickers, tap Rename pack or Delete pack. Peel keeps your stickers unless you choose to delete them too. Tap Undo right after a deletion to bring them back."
-     }
-    },
-    {
-     "@type": "Question",
-     "name": "Can I make animated stickers?",
-     "acceptedAnswer": {
-      "@type": "Answer",
-      "text": "Yes. Pick a video, trim it to a few seconds, and Peel turns it into a moving sticker that fits WhatsApp’s 500 KB limit. How it works."
-     }
-    },
-    {
-     "@type": "Question",
-     "name": "Why does WhatsApp need 3 stickers in a pack?",
-     "acceptedAnswer": {
-      "@type": "Answer",
-      "text": "WhatsApp only accepts packs of 3 to 30 stickers. Made just one? Peel adds bonus stickers so you can send it straight away. All of WhatsApp’s sticker rules."
-     }
-    },
-    {
-     "@type": "Question",
-     "name": "Does Peel upload my photos?",
-     "acceptedAnswer": {
-      "@type": "Answer",
-      "text": "No. Cut-outs, trimming and compression happen on your phone. Nothing is uploaded, and there’s no account."
-     }
-    },
-    {
-     "@type": "Question",
-     "name": "Can stickers have sound?",
-     "acceptedAnswer": {
-      "@type": "Answer",
-      "text": "Yes. Record your voice, pick an audio file or take the sound from a video, and trim it to the bit you want. It goes into WhatsApp with the sticker, in the same tap, and plays when someone taps it. How sound stickers work."
-     }
-    },
-    {
-     "@type": "Question",
-     "name": "Is there an iPhone app?",
-     "acceptedAnswer": {
-      "@type": "Answer",
-      "text": "It’s on its way to the App Store."
+      "text": "WhatsApp keeps a copy. After editing a sticker or renaming a pack, open the pack in Peel, tap Add again to WhatsApp and confirm Update in WhatsApp. If you deleted the whole pack in Peel, remove its copy from WhatsApp’s sticker tray separately."
      }
     }
    ]
@@ -525,292 +185,209 @@ html:not([data-platform]) .get>[data-for=android],
 </script>
 </head>
 <body>
-<a class="skip" href="#get">Skip to download</a>
-
+<a class="skip" href="#main">Skip to content</a>
 <header class="wrap top">
-  <a class="brand" href="/"><img src="/assets/img/wordmark.44e5ac0d.svg" width="112" height="62" alt="Peel"></a>
-  <span class="tag">Free</span>
+  <a class="brand" href="/"><img src="/assets/img/wordmark.44e5ac0d.svg" width="116" height="64" alt="Peel home"></a>
+  <nav aria-label="Main">
+    <a href="/#inside">Inside Peel</a>
+    <a href="/#guides">Guides</a>
+    <a href="/#faq">FAQ</a>
+    <a class="round" href="https://github.com/shamsu07/peel" data-repo aria-label="Peel on GitHub">
+      <svg width="23" height="23" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .7a11.5 11.5 0 0 0-3.63 22.41c.58.1.8-.25.8-.56l-.02-2.16c-3.2.69-3.87-1.36-3.87-1.36-.52-1.33-1.28-1.68-1.28-1.68-1.05-.72.08-.7.08-.7 1.15.08 1.76 1.19 1.76 1.19 1.03 1.76 2.7 1.25 3.36.95.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.12-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.78 0c2.2-1.49 3.17-1.18 3.17-1.18.64 1.59.24 2.76.12 3.05.74.81 1.19 1.83 1.19 3.09 0 4.42-2.7 5.39-5.26 5.68.42.36.78 1.06.78 2.14v3.17c0 .31.21.67.79.56A11.5 11.5 0 0 0 12 .7Z"/></svg>
+    </a>
+  </nav>
 </header>
-
-<main id="main">
-  <section class="wrap hero" aria-labelledby="hero-title">
-    <div class="hero-copy">
-      <h1 id="hero-title"><span class="display">Snap.<br>Peel.<br>Send.</span> <span class="lede">Free WhatsApp sticker maker: turn your photos and videos into&nbsp;stickers.</span></h1>
-    </div>
-
-    <div class="hero-art" aria-hidden="true">
-      <picture class="a1"><source type="image/avif" srcset="/assets/img/home_badge-200.3897972c.avif 200w, /assets/img/home_badge-400.eecdef01.avif 400w" sizes="(min-width: 960px) 300px, 160px"><img src="/assets/img/home_badge-200.33d56d82.webp" srcset="/assets/img/home_badge-200.33d56d82.webp 200w, /assets/img/home_badge-400.86dbf57b.webp 400w" sizes="(min-width: 960px) 300px, 160px" width="200" height="200" alt="" decoding="async"></picture>
-      <picture class="a4"><source type="image/avif" srcset="/assets/img/lol_same-200.1b31ef90.avif 200w, /assets/img/lol_same-400.b46e72a2.avif 400w" sizes="290px"><img src="/assets/img/lol_same-200.8a5ea787.webp" srcset="/assets/img/lol_same-200.8a5ea787.webp 200w, /assets/img/lol_same-400.31a88269.webp 400w" sizes="290px" width="200" height="155" alt="" loading="lazy" decoding="async"></picture>
-      <picture class="a2"><source type="image/avif" srcset="/assets/img/home_star-200.a4192e49.avif 200w, /assets/img/home_star-400.0c565f18.avif 400w" sizes="(min-width: 960px) 220px, 120px"><img src="/assets/img/home_star-200.95b48eaf.webp" srcset="/assets/img/home_star-200.95b48eaf.webp 200w, /assets/img/home_star-400.930c0486.webp 400w" sizes="(min-width: 960px) 220px, 120px" width="200" height="200" alt="" decoding="async"></picture>
-      <picture class="a5"><source type="image/avif" srcset="/assets/img/dog-200.c29c8a05.avif 200w, /assets/img/dog-400.5662ce66.avif 400w" sizes="200px"><img src="/assets/img/dog-200.965ed301.webp" srcset="/assets/img/dog-200.965ed301.webp 200w, /assets/img/dog-400.215c3542.webp 400w" sizes="200px" width="200" height="200" alt="" loading="lazy" decoding="async"></picture>
-      <picture class="a3"><source type="image/avif" srcset="/assets/img/home_flame-200.e8d8c449.avif 200w, /assets/img/home_flame-400.8723bcfe.avif 400w" sizes="(min-width: 960px) 200px, 110px"><img src="/assets/img/home_flame-200.5b9de4d5.webp" srcset="/assets/img/home_flame-200.5b9de4d5.webp 200w, /assets/img/home_flame-400.314c5d80.webp 400w" sizes="(min-width: 960px) 200px, 110px" width="200" height="200" alt="" decoding="async"></picture>
-    </div>
-
-    <div class="get" id="get">
-      <div data-for="android">
-        <div class="inapp-note">
-          <a class="btn btn-primary" href="/" data-open-browser>
-            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h6v6M20 4l-9 9M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4"/></svg>
-            Open in your browser
+<main id="main" class="wrap">
+  <section class="hero" aria-labelledby="hero-title">
+    <button class="reaction" type="button" disabled aria-label="Laughing face, lol, same. Show another sticker">
+      <!-- Same three reactions as SampleSticker in the app. The README uses this drawing too. -->
+      <svg class="art" viewBox="0 0 330 246" fill="none" aria-hidden="true">
+        <defs>
+          <clipPath id="cut"><path d="M0 0H200V109L109 200H0Z"/></clipPath>
+          <path id="smile" d="M60 111Q100 120 140 111C132 178 68 178 60 111Z"/>
+          <clipPath id="mouth"><use href="#smile"/></clipPath>
+          <linearGradient id="paper" gradientUnits="userSpaceOnUse" x1="138" y1="138" x2="154.5" y2="154.5">
+            <stop stop-color="#c2bfd0"/><stop offset=".65" stop-color="#fefeff"/><stop offset="1" stop-color="#e4e2eb"/>
+          </linearGradient>
+          <filter id="lift" x="-40%" y="-30%" width="180%" height="190%">
+            <feDropShadow dx="1" dy="13" stdDeviation="11" flood-color="#352114" flood-opacity=".16"/>
+            <feDropShadow dx="0" dy="2" stdDeviation="2" flood-color="#211816" flood-opacity=".06"/>
+          </filter>
+          <filter id="crease" x="-40%" y="-40%" width="180%" height="180%">
+            <feDropShadow dx="-2" dy="-2" stdDeviation="3" flood-color="#351e0c" flood-opacity=".28"/>
+          </filter>
+        </defs>
+        <path d="M65 53Q56 44 46 38M82 39L75 21M54 73L37 70" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>
+        <path fill="currentColor" d="M279 158Q280 174 292 175Q280 176 279 192Q278 176 266 175Q278 174 279 158M295 146Q296 153 301 154Q296 155 295 162Q294 155 289 154Q294 153 295 146M36 116Q37 125 43 126Q37 127 36 136Q35 127 29 126Q35 125 36 116"/>
+        <g class="face">
+          <g transform="translate(63 15) rotate(-10 100 100)" filter="url(#lift)">
+            <g clip-path="url(#cut)">
+              <circle cx="100" cy="100" r="100" fill="#fff"/>
+              <circle cx="100" cy="100" r="93" fill="#ffd429"/>
+              <ellipse cx="44" cy="103" rx="11.5" ry="6" fill="#ff8e52"/>
+              <ellipse cx="156" cy="103" rx="11.5" ry="6" fill="#ff8e52"/>
+              <g stroke="#181413" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
+                <g data-mood="0">
+                  <path d="M57 85Q70 65 83 85M117 85Q130 65 143 85"/>
+                  <use href="#smile" stroke="none" fill="#181413"/>
+                  <ellipse cx="99" cy="158" rx="31" ry="23" fill="#ff517f" stroke="none" clip-path="url(#mouth)"/>
+                  <use href="#smile" stroke-width="5"/>
+                </g>
+                <g data-mood="1" display="none">
+                  <ellipse cx="70" cy="78" rx="8.5" ry="19" fill="#181413" stroke="none"/>
+                  <ellipse cx="130" cy="78" rx="8.5" ry="19" fill="#181413" stroke="none"/>
+                  <path d="M75 130H125"/>
+                </g>
+                <g data-mood="2" display="none">
+                  <ellipse cx="70" cy="78" rx="8.5" ry="19" fill="#181413" stroke="none"/>
+                  <path d="M117 85Q130 65 143 85M54 113C73 158 127 158 146 113"/>
+                </g>
+              </g>
+              <path d="M200 109L109 200A100 100 0 0 1 200 109Z" fill="url(#paper)" filter="url(#crease)"/>
+            </g>
+          </g>
+        </g>
+        <g class="caption">
+          <image data-mood="0" href="/assets/img/lol_same-400.31a88269.webp" x="-3" y="124" width="188" height="145" transform="rotate(-5 91 196)"/>
+          <image data-mood="1" display="none" href="/assets/img/nope-400.f639ea93.webp" x="-3" y="105" width="188" height="164" transform="rotate(-5 91 187)"/>
+          <image data-mood="2" display="none" href="/assets/img/brb-400.2818b4cf.webp" x="-3" y="105" width="188" height="164" transform="rotate(-5 91 187)"/>
+        </g>
+        <image href="/assets/img/heart_ok-400.7ff18b2e.webp" x="218" y="11" width="112" height="112" transform="rotate(18 274 67)"/>
+      </svg>
+    </button>
+    <div class="intro">
+      <h1 id="hero-title">Make a <span class="under">sticker.<svg viewBox="0 0 300 18" preserveAspectRatio="none" aria-hidden="true"><path d="M4 14Q130 -3 296 10" stroke="currentColor" stroke-width="7" fill="none" stroke-linecap="round"/></svg></span></h1>
+      <p class="lead">Turn your photos and videos into WhatsApp stickers. Add a caption, a sound, or both.</p>
+      <div id="get">
+        <div class="actions" data-for="apk">
+          <a class="btn primary" data-apk-link href="/download/peel.apk" download="peel.apk">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+            Download for Android
           </a>
-          <p class="meta">This app’s built-in browser can’t save files. <a href="/download/peel.apk" download="peel.apk" data-apk-link>Try here anyway</a></p>
+          <button class="btn scan" type="button" hidden aria-label="Scan QR code" aria-haspopup="dialog" aria-controls="scan-dialog">
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h6v6H3zm12 0h6v6h-6zM3 15h6v6H3zm11-1h3v3h-3zm7 0v3m-7 4h2m5-1v1h-1"/></svg>
+            Scan QR
+          </button>
         </div>
-        <div class="dl">
-          <a class="btn btn-primary" href="/download/peel.apk" download="peel.apk" data-apk-link data-hero-cta>
-            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>
-            <span class="btn-label">Download for Android</span>
+        <div class="inapp">
+          <a class="btn primary" href="/" data-open-browser>Open in your browser
+            <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 18 18 6M6 6h12v12"/></svg>
           </a>
-          <p class="meta">Free · v<span data-apk-version>1.3.0</span> · <span data-apk-size>21.3 MB</span> · Android 7+</p>
-          <div class="started" aria-hidden="true">
-            <span class="tick"><svg class="i" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg></span>
-            <p><strong>Downloading peel.apk</strong><span>If your browser asks, tap <b>Download anyway</b>.</span></p>
-          </div>
-          <a class="again-link" href="/download/peel.apk" download="peel.apk" data-apk-link>Download again</a>
+          <a href="/download/peel.apk" download="peel.apk" data-apk-link>Try downloading here</a>
         </div>
-        <p class="sr-only" role="status" data-status></p>
-        <ol class="steps" aria-label="Then, in three taps">
-          <li class="step mint" style="--tilt:-1.5deg;--i:0">
-            <span class="mock" aria-hidden="true"><span class="mock-file">peel.apk<b>Open</b></span></span>
-            <span class="step-label">Open the file</span>
-          </li>
-          <li class="step butter" style="--tilt:1deg;--i:1">
-            <span class="mock" aria-hidden="true"><span class="mock-toggle"></span></span>
-            <span class="step-label">Allow from this source</span>
-          </li>
-          <li class="step sky" style="--tilt:-1deg;--i:2">
-            <span class="mock" aria-hidden="true"><span class="mock-install">Install</span></span>
-            <span class="step-label">Tap Install</span>
-          </li>
-        </ol>
-        <p class="fine">Warnings about .apk files are normal for apps from outside Google&nbsp;Play.</p>
-      </div>
-
-      <div data-for="ios">
-        <p class="btn btn-soon">
-          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6.5" y="2.5" width="11" height="19" rx="3"/><path d="M11 18h2"/></svg>
-          App Store
-          <span class="tag">Soon</span>
-        </p>
-        <p class="meta">Peel for iPhone is on its way.</p>
-      </div>
-
-      <div data-for="desktop">
-        <div class="qr-card">
-          <div class="qr" id="qr" role="img" aria-label="QR code that opens this page"></div>
-          <div>
-            <p class="qr-title">Scan to get Peel on your phone</p>
-            <p class="meta">Android now. iPhone soon.</p>
-            <a href="/download/peel.apk" download="peel.apk">Or get the APK file (<span data-apk-size>21.3 MB</span>)</a>
-          </div>
+        <p class="meta" data-for="apk">Free · Android 7+ · <a href="https://github.com/shamsu07/peel/releases/latest">v<span data-apk-version>1.3.0</span></a> · <span data-apk-size>21.3 MB</span></p>
+        <p class="install" role="status" hidden>Once the download finishes, open <b>peel.apk</b> in Downloads and tap <b>Install</b>.</p>
+        <div data-for="ios">
+          <p class="ios-title">Coming to iPhone</p>
+          <p class="meta"><a class="back" href="#inside">See inside Peel<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14m-6-6 6 6 6-6"/></svg></a></p>
         </div>
       </div>
     </div>
   </section>
-
-  <section class="wrap features" aria-labelledby="features-title">
-    <h2 id="features-title" class="title">Everything a sticker needs.</h2>
-    <ul class="cards">
-      <li class="card mint">
-        <span class="disc" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="4"/><circle cx="9" cy="10" r="2"/><path d="m4 18 5-5 4 4 3-3 4 4"/></svg></span>
-        <h3>Photo</h3>
-        <p>Photo to sticker, background removed on your phone</p>
-      </li>
-      <li class="card gum">
-        <span class="disc" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="4"/><path d="m10 9 5 3-5 3z" fill="currentColor"/></svg></span>
-        <h3>Video</h3>
-        <p>Video to animated sticker</p>
-      </li>
-      <li class="card butter">
-        <span class="disc" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6l-5 4z" fill="currentColor"/><path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a7.5 7.5 0 0 1 0 11"/></svg></span>
-        <h3>Sound</h3>
-        <p>Your voice, a song or a video’s sound</p>
-      </li>
-      <li class="card sky">
-        <span class="disc" aria-hidden="true"><b>Aa</b></span>
-        <h3>Text</h3>
-        <p class="fonts" aria-hidden="true"><span class="f-bubble">yay!</span><span class="f-comic">lol</span><span class="f-round">omg</span><span class="f-classy">aww</span></p>
-        <p>Two sizes, four fonts</p>
-      </li>
-      <li class="card lilac">
-        <span class="disc" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/></svg></span>
-        <h3>Packs</h3>
-        <p>Edit stickers, move them and rename packs</p>
-      </li>
-      <li class="card plain">
-        <span class="disc" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="3"/><path d="M16 4H7a3 3 0 0 0-3 3v9"/></svg></span>
-        <h3>Copy</h3>
-        <p>Paste into any chat. Moving ones go as GIFs.</p>
-      </li>
-    </ul>
+  <section id="inside" aria-label="Inside Peel">
+    <article class="feature violet">
+      <h2>Make it yours.</h2>
+      <p>Cut out a photo or trim a video to a loop. Add the punchline in your favourite font.</p>
+      <a class="preview" href="/screens/text.png" aria-label="View the text editor">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/screens/text-dark.png">
+          <img src="/screens/text.png" width="360" height="800" alt="A cat sticker with a yellow ‘Hi there’ caption in the Bubble font">
+        </picture>
+      </a>
+    </article>
+    <article class="feature yellow">
+      <h2>Give it a voice.</h2>
+      <p>Record a laugh, pick an audio file or keep the sound from your clip. Tap the sticker in WhatsApp to hear it.</p>
+      <a class="preview" href="/screens/sound.png" aria-label="View sound options">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/screens/sound-dark.png">
+          <img src="/screens/sound.png" width="360" height="800" alt="Add sound offers Record, Audio file and From a video">
+        </picture>
+      </a>
+    </article>
+    <article class="feature mint">
+      <h2>Pack it up.</h2>
+      <p>Keep a pack for each group chat. Edit a sticker, move it to another pack or rename the whole set.</p>
+      <a class="preview" href="/screens/packs.png" aria-label="View sticker packs">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="/screens/packs-dark.png">
+          <img src="/screens/packs.png" width="360" height="800" alt="Three packs in Peel named Quick replies, Little joys and Pets">
+        </picture>
+      </a>
+    </article>
   </section>
-
-  <ul class="wrap wall" aria-label="Stickers made with Peel">
-    <li><picture><source type="image/avif" srcset="/assets/img/brb-200.5ac37727.avif 200w, /assets/img/brb-400.65379785.avif 400w" sizes="(min-width: 960px) 220px, 110px"><img src="/assets/img/brb-200.9dd33228.webp" srcset="/assets/img/brb-200.9dd33228.webp 200w, /assets/img/brb-400.2818b4cf.webp 400w" sizes="(min-width: 960px) 220px, 110px" width="200" height="174" alt="“brb” speech-bubble sticker" loading="lazy" decoding="async"></picture></li>
-    <li><picture><source type="image/avif" srcset="/assets/img/cat-200.cb9a73f5.avif 200w, /assets/img/cat-400.aa3d3ce1.avif 400w" sizes="(min-width: 960px) 190px, 100px"><img src="/assets/img/cat-200.e49d3660.webp" srcset="/assets/img/cat-200.e49d3660.webp 200w, /assets/img/cat-400.5e56eb71.webp 400w" sizes="(min-width: 960px) 190px, 100px" width="200" height="200" alt="Smiling purple cat sticker" loading="lazy" decoding="async"></picture></li>
-    <li><picture><source type="image/avif" srcset="/assets/img/nope-200.981c9f24.avif 200w, /assets/img/nope-400.82f28c7c.avif 400w" sizes="(min-width: 960px) 220px, 120px"><img src="/assets/img/nope-200.b83fbf73.webp" srcset="/assets/img/nope-200.b83fbf73.webp 200w, /assets/img/nope-400.f639ea93.webp 400w" sizes="(min-width: 960px) 220px, 120px" width="200" height="174" alt="“nope.” sticker" loading="lazy" decoding="async"></picture></li>
-    <li><picture><source type="image/avif" srcset="/assets/img/googly_eyes-200.781b0ae1.avif 200w, /assets/img/googly_eyes-400.b7dc1121.avif 400w" sizes="(min-width: 960px) 170px, 94px"><img src="/assets/img/googly_eyes-200.76c7545e.webp" srcset="/assets/img/googly_eyes-200.76c7545e.webp 200w, /assets/img/googly_eyes-400.87e22e10.webp 400w" sizes="(min-width: 960px) 170px, 94px" width="200" height="200" alt="Googly eyes sticker" loading="lazy" decoding="async"></picture></li>
-    <li><picture><source type="image/avif" srcset="/assets/img/running_late-200.c734152f.avif 200w, /assets/img/running_late-400.9c830bd6.avif 400w" sizes="(min-width: 960px) 220px, 110px"><img src="/assets/img/running_late-200.19f9c667.webp" srcset="/assets/img/running_late-200.19f9c667.webp 200w, /assets/img/running_late-400.69fa1cc0.webp 400w" sizes="(min-width: 960px) 220px, 110px" width="200" height="174" alt="“Hello, I’m running late” name-tag sticker" loading="lazy" decoding="async"></picture></li>
-    <li><picture><source type="image/avif" srcset="/assets/img/heart_ok-200.7ea870b0.avif 200w, /assets/img/heart_ok-400.8d96dc69.avif 400w" sizes="(min-width: 960px) 190px, 100px"><img src="/assets/img/heart_ok-200.c4bce524.webp" srcset="/assets/img/heart_ok-200.c4bce524.webp 200w, /assets/img/heart_ok-400.7ff18b2e.webp 400w" sizes="(min-width: 960px) 190px, 100px" width="200" height="200" alt="Red heart with a tick sticker" loading="lazy" decoding="async"></picture></li>
-    <li><picture><source type="image/avif" srcset="/assets/img/on_my_way-200.05da31ee.avif 200w, /assets/img/on_my_way-400.bb0c67fb.avif 400w" sizes="(min-width: 960px) 220px, 110px"><img src="/assets/img/on_my_way-200.6d19a05a.webp" srcset="/assets/img/on_my_way-200.6d19a05a.webp 200w, /assets/img/on_my_way-400.e0c177c3.webp 400w" sizes="(min-width: 960px) 220px, 110px" width="200" height="174" alt="“on my way” sticker" loading="lazy" decoding="async"></picture></li>
-    <li><picture><source type="image/avif" srcset="/assets/img/cloud-200.1a250aab.avif 200w, /assets/img/cloud-400.67115c52.avif 400w" sizes="(min-width: 960px) 170px, 94px"><img src="/assets/img/cloud-200.50036740.webp" srcset="/assets/img/cloud-200.50036740.webp 200w, /assets/img/cloud-400.96911037.webp 400w" sizes="(min-width: 960px) 170px, 94px" width="200" height="200" alt="Grumpy cloud sticker" loading="lazy" decoding="async"></picture></li>
-    <li><picture><source type="image/avif" srcset="/assets/img/star-200.01b49be4.avif 200w, /assets/img/star-400.9e962494.avif 400w" sizes="(min-width: 960px) 190px, 100px"><img src="/assets/img/star-200.d7f84155.webp" srcset="/assets/img/star-200.d7f84155.webp 200w, /assets/img/star-400.7921de93.webp 400w" sizes="(min-width: 960px) 190px, 100px" width="200" height="200" alt="Smiling star sticker" loading="lazy" decoding="async"></picture></li>
-  </ul>
-
-  <section class="wrap">
-    <div class="private">
-      <span class="disc" aria-hidden="true"><svg class="i" viewBox="0 0 24 24"><rect x="5" y="10" width="14" height="10" rx="3"/><path d="M8 10V7a4 4 0 0 1 8 0v3"/></svg></span>
-      <div>
-        <h2>Private by design.</h2>
-        <p>No account, no ads, no tracking. Your photos never leave your phone. The code is open for anyone to check.</p>
-        <p class="links"><a class="btn btn-quiet" href="https://github.com/shamsu07/peel" data-repo><svg class="i gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>Open source on GitHub</a><a href="/privacy">Privacy policy</a></p>
-      </div>
-    </div>
+  <section class="privacy">
+    <img src="/assets/img/googly_eyes-400.87e22e10.webp" width="172" height="172" loading="lazy" alt="">
+    <h2>Your camera roll stays yours.</h2>
+    <p>Peel edits everything on your phone. No uploads, ads or accounts.</p>
+    <a href="/privacy">Read the privacy policy<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
   </section>
-
-  <section class="wrap faq" aria-labelledby="faq-title">
-    <h2 id="faq-title" class="title">Questions.</h2>
-    <div class="faq-list">
-      <details class="qa" open>
-        <summary>Is Peel free?</summary>
-        <div class="qa-a"><p>Yes. No ads, no subscriptions and no sign-up.</p></div>
-      </details>
-      <details class="qa">
-        <summary>Is it safe to install the APK?</summary>
-        <div class="qa-a"><p>Yes. Peel is open source, so anyone can read the code <a href="https://github.com/shamsu07/peel">on GitHub</a>. Android warns about every app from outside Google Play, so the warning is normal.</p></div>
-      </details>
-      <details class="qa">
-        <summary>How do I make my own WhatsApp stickers?</summary>
-        <div class="qa-a"><p>Tap <b>Choose a photo</b>, pick a picture and add text or sound. Tap <b>Save sticker</b>, then <b>Add to WhatsApp</b>. Choose a pack or name a new one. <a href="/how-to-make-whatsapp-stickers">Step-by-step guide</a>.</p></div>
-      </details>
-      <details class="qa">
-        <summary>Can I edit a sticker after saving it?</summary>
-        <div class="qa-a"><p>Yes. Open a sticker made in Peel 1.3.0 or later and tap <b>Edit sticker</b>. Choose <b>Save changes</b> to keep its place in the pack or <b>Save as a copy</b> to keep both versions. For older stickers, use <b>Change sound</b>.</p></div>
-      </details>
-      <details class="qa">
-        <summary>How do I rename or delete a pack?</summary>
-        <div class="qa-a"><p>Open <b>Packs</b> and choose a pack. Below the stickers, tap <b>Rename pack</b> or <b>Delete pack</b>. Peel keeps your stickers unless you choose to delete them too. Tap <b>Undo</b> right after a deletion to bring them back.</p></div>
-      </details>
-      <details class="qa">
-        <summary>Can I make animated stickers?</summary>
-        <div class="qa-a"><p>Yes. Pick a video, trim it to a few seconds, and Peel turns it into a moving sticker that fits WhatsApp’s 500 KB limit. <a href="/animated-whatsapp-stickers">How it works</a>.</p></div>
-      </details>
-      <details class="qa">
-        <summary>Why does WhatsApp need 3 stickers in a pack?</summary>
-        <div class="qa-a"><p>WhatsApp only accepts packs of 3 to 30 stickers. Made just one? Peel adds bonus stickers so you can send it straight away. <a href="/whatsapp-sticker-size">All of WhatsApp’s sticker rules</a>.</p></div>
-      </details>
-      <details class="qa">
-        <summary>Does Peel upload my photos?</summary>
-        <div class="qa-a"><p>No. Cut-outs, trimming and compression happen on your phone. Nothing is uploaded, and there’s no account.</p></div>
-      </details>
-      <details class="qa">
-        <summary>Can stickers have sound?</summary>
-        <div class="qa-a"><p>Yes. Record your voice, pick an audio file or take the sound from a video, and trim it to the bit you want. It goes into WhatsApp with the sticker, in the same tap, and plays when someone taps it. <a href="/whatsapp-stickers-with-sound">How sound stickers work</a>.</p></div>
-      </details>
-      <details class="qa">
-        <summary>Is there an iPhone app?</summary>
-        <div class="qa-a"><p>It’s on its way to the App Store.</p></div>
-      </details>
-    </div>
-  </section>
-
-  <section class="wrap guides-sec" aria-labelledby="guides-title">
-    <h2 id="guides-title" class="title">Sticker guides.</h2>
+  <section class="split" id="guides" aria-labelledby="guides-title">
+    <h2 id="guides-title">Sticker guides</h2>
 <!-- guides -->
 <ul class="guides">
-  <li><a class="guide-link mint" href="/how-to-make-whatsapp-stickers"><span>Make stickers from your photos</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
-  <li><a class="guide-link gum" href="/animated-whatsapp-stickers"><span>Make moving stickers from videos</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
-  <li><a class="guide-link butter" href="/whatsapp-stickers-with-sound"><span>Make stickers with sound</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
-  <li><a class="guide-link sky" href="/whatsapp-sticker-size"><span>WhatsApp sticker size and rules</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
+  <li><a class="guide-link" href="/how-to-make-whatsapp-stickers"><span>Make stickers from your photos</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
+  <li><a class="guide-link" href="/animated-whatsapp-stickers"><span>Make moving stickers from videos</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
+  <li><a class="guide-link" href="/whatsapp-stickers-with-sound"><span>Make stickers with sound</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
+  <li><a class="guide-link" href="/whatsapp-sticker-size"><span>WhatsApp sticker size and rules</span><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a></li>
 </ul>
 <!-- /guides -->
   </section>
-
-  <div class="wrap again">
-    <div class="get">
-      <div data-for="android">
-        <a class="btn btn-primary" href="/download/peel.apk" download="peel.apk" data-apk-link data-end-cta>
-          <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>
-          Download for Android
-        </a>
-      </div>
+  <section class="split" id="faq" aria-labelledby="faq-title">
+    <h2 id="faq-title">Questions</h2>
+    <div>
+      <details class="qa">
+        <summary>Is Peel free?</summary>
+        <div class="qa-a"><p>Yes. Every tool is free, including background removal and sound. There are no subscriptions or watermarks. You can also <a href="https://github.com/shamsu07/peel">read the source code</a>.</p></div>
+      </details>
+      <details class="qa">
+        <summary>How do I install Peel?</summary>
+        <div class="qa-a"><p>On a 64-bit ARM phone running Android 7 or later, <a href="#get">download the APK</a>. Open <b>peel.apk</b> from Downloads and follow Android’s installation prompts. For updates, install the new version over the old one to keep your stickers.</p><p>The iPhone app isn’t available in the App Store yet.</p></div>
+      </details>
+      <details class="qa">
+        <summary>How do I send my first sticker?</summary>
+        <div class="qa-a"><p>Tap <b>Save sticker</b>, then <b>Add to WhatsApp</b>. Pick a pack or name a new one and confirm in WhatsApp or WhatsApp Business. Your pack appears in the sticker tray.</p><p>WhatsApp requires at least three stickers per pack. Peel fills any empty spots with bonus stickers so you can start with just one.</p></div>
+      </details>
+      <details class="qa">
+        <summary>Can I edit a saved sticker?</summary>
+        <div class="qa-a"><p>Open a sticker made in Peel 1.3.0 or later and tap <b>Edit sticker</b>. Change the framing, caption or sound. Choose <b>Save changes</b> to replace it or <b>Save as a copy</b> to keep both. For older stickers you can still change the sound.</p></div>
+      </details>
+      <details class="qa">
+        <summary>Why does WhatsApp still show my old pack?</summary>
+        <div class="qa-a"><p>WhatsApp keeps a copy. After editing a sticker or renaming a pack, open the pack in Peel, tap <b>Add again to WhatsApp</b> and confirm <b>Update</b> in WhatsApp.</p><p>If you deleted the whole pack in Peel, remove its copy from WhatsApp’s sticker tray separately.</p></div>
+      </details>
     </div>
+  </section>
+  <section class="cta" data-end-cta>
+    <img src="/assets/img/star-400.7921de93.webp" width="180" height="180" alt="" loading="lazy">
+    <h2>Got a photo in mind?</h2>
+    <a class="btn primary" data-for="apk" data-apk-link href="/download/peel.apk" download="peel.apk">
+      <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      Download for Android
+    </a>
+    <a class="btn primary" data-for="ios" href="/how-to-make-whatsapp-stickers">See how it works</a>
+  </section>
+  <div class="dock" hidden>
+    <a class="btn primary" data-apk-link href="/download/peel.apk" download="peel.apk">Download for Android</a>
   </div>
-<div class="dock" data-dock inert>
-  <a class="btn btn-primary" href="/download/peel.apk" download="peel.apk" data-apk-link>
-    <svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></svg>
-    Download for Android · <span data-apk-size>21.3 MB</span>
-  </a>
-</div>
 </main>
-
 <footer class="wrap foot">
-  <nav aria-label="Footer"><a href="#get">Download</a><a href="/how-to-make-whatsapp-stickers">How to make stickers</a><a href="/privacy">Privacy</a><a class="gh-link" href="https://github.com/shamsu07/peel"><svg class="i gh" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0c4.42 0 8 3.58 8 8a8.013 8.013 0 0 1-5.45 7.59c-.4.08-.55-.17-.55-.38 0-.27.01-1.13.01-2.2 0-.75-.25-1.23-.54-1.48 1.78-.2 3.65-.88 3.65-3.95 0-.88-.31-1.59-.82-2.15.08-.2.36-1.02-.08-2.12 0 0-.67-.22-2.2.82-.64-.18-1.32-.27-2-.27-.68 0-1.36.09-2 .27-1.53-1.03-2.2-.82-2.2-.82-.44 1.1-.16 1.92-.08 2.12-.51.56-.82 1.28-.82 2.15 0 3.06 1.86 3.75 3.64 3.95-.23.2-.44.55-.51 1.07-.46.21-1.61.55-2.33-.66-.15-.24-.6-.83-1.23-.82-.67.01-.27.38.01.53.34.19.73.9.82 1.13.16.45.68 1.31 2.69.94 0 .67.01 1.3.01 1.49 0 .21-.15.45-.55.38A7.995 7.995 0 0 1 0 8c0-4.42 3.58-8 8-8Z"/></svg>GitHub</a></nav>
-  <p>Open source under the <a href="https://github.com/shamsu07/peel/blob/main/LICENSE">MIT licence</a>.</p>
-  <p>Peel isn’t made by or affiliated with WhatsApp or&nbsp;Meta.</p>
-  <p>© 2026 Peel</p>
+  <a class="brand" href="/"><img src="/assets/img/wordmark.44e5ac0d.svg" width="90" height="50" loading="lazy" alt="Peel home"></a>
+  <nav aria-label="Footer">
+    <a href="/#get">Get Peel</a><a href="/privacy">Privacy</a><a href="https://github.com/shamsu07/peel">GitHub</a><a href="https://github.com/shamsu07/peel/blob/main/LICENSE">MIT licence</a>
+  </nav>
+  <p>© 2026 Peel. Independent of WhatsApp and Meta.</p>
 </footer>
 
-<script type="module">
-  const platform = document.documentElement.dataset.platform;
-
-  // Desktop: draw a QR code that opens this page on a phone.
-  if (platform === 'desktop') {
-    const box = document.getElementById('qr');
-    import('/assets/qr.4fb51745.js')
-      .then(({ qrSvg }) => { box.innerHTML = qrSvg(location.origin + '/'); })
-      .catch(() => box.closest('.qr-card').classList.add('no-qr'));
-  }
-
-  if (platform === 'android') {
-    const root = document.documentElement;
-    const get = document.getElementById('get');
-    const status = document.querySelector('[data-status]');
-    const steps = [...document.querySelectorAll('.steps .step')];
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    // In-app browsers: hand the page to the phone's real browser.
-    const open = document.querySelector('[data-open-browser]');
-    if (open) {
-      const here = location.href.replace(/^https?:\/\//, '');
-      open.href = `intent://${here}#Intent;scheme=https;action=android.intent.action.VIEW;end`;
-    }
-
-    // After the tap: answer within a frame, then point at the next step.
-    const started = () => {
-      get.classList.add('is-started');
-      steps.forEach((s) => s.classList.remove('is-now'));
-      steps[0].classList.add('is-now');
-      status.textContent = 'Downloading peel.apk. When it’s done, open it from your notifications.';
-      update();
-      // Bring the guide into view if the tap came from further down.
-      const guide = document.querySelector('.dl');
-      const box = document.querySelector('.steps').getBoundingClientRect();
-      if (guide.getBoundingClientRect().top < 0 || box.bottom > innerHeight) {
-        guide.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
-      }
-    };
-    for (const link of document.querySelectorAll('[data-apk-link]')) link.addEventListener('click', started);
-
-    // Thumb-reach bar: only while neither the main button nor the end
-    // button is on screen, and never above the main button.
-    const dock = document.querySelector('[data-dock]');
-    const hero = document.querySelector('[data-hero-cta]').closest('.dl');
-    const end = document.querySelector('[data-end-cta]');
-    const seen = new Map();
-    function update() {
-      const passed = hero.getBoundingClientRect().bottom < 0;
-      // Once the download has started, the guide matters more than another button.
-      const on = passed && !seen.get(hero) && !seen.get(end) && !get.classList.contains('is-started');
-      dock.classList.toggle('is-on', on);
-      dock.inert = !on;
-    }
-    const io = new IntersectionObserver((entries) => {
-      for (const e of entries) seen.set(e.target, e.isIntersecting);
-      update();
-    });
-    io.observe(hero);
-    io.observe(end);
-  }
-</script>
+<dialog id="scan-dialog" aria-labelledby="scan-title">
+  <h2 id="scan-title">Get Peel on Android</h2>
+  <div id="qr" role="img" aria-label="QR code for the Peel website"></div>
+  <p>Scan with your phone’s camera to open this page.</p>
+  <form method="dialog"><button class="btn primary">Done</button></form>
+</dialog>
+<dialog id="viewer" aria-label="App preview">
+  <form method="dialog"><button class="round" aria-label="Close preview"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+</dialog>
+<script type="module" src="/peel.js"></script>
 </body>
 </html>

@@ -1,41 +1,33 @@
 ---
 title: WhatsApp sticker size and format rules
 seo_title: WhatsApp Sticker Size, Format and Pack Rules (512×512 WebP)
-description: The exact WhatsApp sticker requirements: 512 × 512 px WebP, 100 KB for still stickers, 500 KB and 10 seconds for animated ones, and 3 to 30 per pack.
+description: WhatsApp uses 512 × 512 WebP stickers. Check the file size, animation length, tray icon and pack requirements before you send.
 link: WhatsApp sticker size and rules
 order: 4
-updated: 2026-12-03
+published: 2026-12-03
+updated: 2026-12-26
 ---
 # WhatsApp sticker size and format rules
 
-WhatsApp turns down a whole sticker pack if even one file breaks a rule, sometimes by a single byte. Here are the rules, taken from [WhatsApp’s official sticker guidelines](https://github.com/WhatsApp/stickers).
+Both still and moving stickers use a 512 × 512 pixel canvas. [Peel](/) handles the sizing and compression for you. If you’re preparing your own files, use this checklist from [WhatsApp’s sticker guidelines](https://github.com/WhatsApp/stickers).
 
 ## Still stickers
 
-- **Size:** exactly 512 × 512 pixels.
-- **Format:** WebP, with a transparent background.
-- **File size:** under 100 KB.
+- Save as **WebP** with a transparent background.
+- Keep each sticker under **100 KB**.
 
 ## Animated stickers
 
-- **Size:** exactly 512 × 512 pixels.
-- **Format:** animated WebP.
-- **File size:** under 500 KB.
-- **Length:** up to 10 seconds.
-- **Frames:** each frame shows for at least 8 milliseconds.
-- **First frame:** must show the whole sticker, because WhatsApp stops on it after the animation loops.
+- Save as **animated WebP** under **500 KB**.
+- Keep the loop to **10 seconds** or less. Each frame must last at least 8 milliseconds.
+- Show the whole sticker in the first frame. WhatsApp returns to that frame when the animation stops.
+
+If the file is too large, try a [shorter clip](/animated-whatsapp-stickers). Fewer frames leave more space for detail.
 
 ## Sticker packs
 
-- **3 to 30 stickers** in each pack.
-- **Still or animated, never both.** A pack is all one kind.
-- **Tray icon:** a 96 × 96 pixel PNG, under 50 KB.
-- **Emoji:** each sticker is tagged with 1 to 3 emoji, which WhatsApp uses for search.
+- Include **3 to 30 stickers** per pack. Keep still and animated stickers in separate packs.
+- Use a **96 × 96 pixel PNG** under **50 KB** for the tray icon.
+- Tag each sticker with **1 to 3 emoji** for search.
 
-## Sticker size in practice
-
-Most still stickers end up far below 100 KB, around 15 KB. Animated stickers are the hard part: a few seconds of video at 512 × 512 easily goes over 500 KB, so the length, frame rate and quality have to be traded off against each other. Shorter clips look sharper.
-
-## Let Peel handle it
-
-[Peel](/) sizes, compresses and checks every sticker before WhatsApp sees it, and leaves a safety margin under each limit. It fills small packs up to 3 stickers, keeps still and moving stickers in separate packs, and makes the tray icon for you. To get started, see [how to make your own WhatsApp stickers](/how-to-make-whatsapp-stickers).
+When you [make a sticker in Peel](/how-to-make-whatsapp-stickers), the app creates the tray icon and adds bonus stickers if your pack has fewer than three.
